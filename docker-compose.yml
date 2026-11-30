@@ -36,6 +36,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-dev-telegram-bot-token}
       ADMIN_API_KEY: ${ADMIN_API_KEY:-dev-admin-api-key}
+      ADMIN_SUPPORT_KEY: ${ADMIN_SUPPORT_KEY:-dev-admin-support-key}
+      ADMIN_FINANCE_KEY: ${ADMIN_FINANCE_KEY:-dev-admin-finance-key}
       JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-me}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
     depends_on:

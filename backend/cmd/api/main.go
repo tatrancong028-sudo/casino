@@ -12,6 +12,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/tatrancong028-sudo/casino/internal/abac"
 	"github.com/tatrancong028-sudo/casino/internal/config"
 	"github.com/tatrancong028-sudo/casino/internal/game"
 	"github.com/tatrancong028-sudo/casino/internal/game/baccarat"
@@ -50,6 +51,18 @@ func run(ctx context.Context, cfg config.Config) error {
 		defer rdb.Close()
 	}
 
+	if err := st.BootstrapABAC(ctx, cfg.AdminAPIKey, cfg.AdminSupportKey, cfg.AdminFinanceKey); err != nil {
+		return err
+	}
+	policies, err := st.ListPolicies(ctx)
+	if err != nil {
+		return err
+	}
+	access := abac.NewEngine()
+	if len(policies) > 0 {
+		access.Set(policies)
+	}
+
 	wallets := wallet.New(st)
 	hub := ws.NewHub(rdb)
 	modules := map[string]game.Module{
@@ -67,6 +80,7 @@ func run(ctx context.Context, cfg config.Config) error {
 		Store:  st,
 		Wallet: wallets,
 		Engine: engine,
+		ABAC:   access,
 		Slot:   &slot.Service{Store: st, Wallet: wallets},
 		Hub:    hub,
 	}

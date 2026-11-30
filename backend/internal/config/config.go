@@ -15,6 +15,8 @@ type Config struct {
 	RedisURL           string
 	TelegramBotToken   string
 	AdminAPIKey        string
+	AdminSupportKey    string
+	AdminFinanceKey    string
 	JWTSecret          string
 	CORSOrigin         string
 	TelegramAuthMaxAge time.Duration
@@ -28,6 +30,8 @@ func Load() Config {
 		RedisURL:           env("REDIS_URL", "redis://localhost:6379/0"),
 		TelegramBotToken:   env("TELEGRAM_BOT_TOKEN", "dev-telegram-bot-token"),
 		AdminAPIKey:        env("ADMIN_API_KEY", "dev-admin-api-key"),
+		AdminSupportKey:    env("ADMIN_SUPPORT_KEY", "dev-admin-support-key"),
+		AdminFinanceKey:    env("ADMIN_FINANCE_KEY", "dev-admin-finance-key"),
 		JWTSecret:          env("JWT_SECRET", "dev-jwt-secret-change-me"),
 		CORSOrigin:         env("CORS_ORIGIN", "*"),
 		TelegramAuthMaxAge: 24 * time.Hour,

@@ -1,6 +1,6 @@
 # admin
 
-Operations panel for the casino backend. Uses `X-Admin-Key` against `/v1/admin`.
+Operations panel for the casino backend. Uses `X-Admin-Key` against `/v1/admin` with ABAC (`department`, `clearance`, `max_amount`). Local bootstrap key is `ADMIN_API_KEY`.
 
 ```bash
 cp .env.example .env

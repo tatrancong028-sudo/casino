@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"crypto/subtle"
 	"net/http"
 	"strings"
 
@@ -35,20 +34,6 @@ func jwtAuth(secret string) func(http.Handler) http.Handler {
 			}
 			ctx := context.WithValue(r.Context(), userIDKey, claims.UserID)
 			next.ServeHTTP(w, r.WithContext(ctx))
-		})
-	}
-}
-
-func adminAuth(key string) func(http.Handler) http.Handler {
-	want := []byte(key)
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			got := []byte(r.Header.Get("X-Admin-Key"))
-			if len(want) == 0 || subtle.ConstantTimeCompare(got, want) != 1 {
-				writeError(w, http.StatusUnauthorized, "unauthorized", "invalid admin key")
-				return
-			}
-			next.ServeHTTP(w, r)
 		})
 	}
 }

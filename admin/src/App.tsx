@@ -9,8 +9,16 @@ type User = {
   balance: number;
 };
 
+type Principal = {
+  id: string;
+  name: string;
+  status: string;
+  attrs: Record<string, unknown>;
+};
+
 export function App() {
   const [key, setKey] = useState(getAdminKey);
+  const [me, setMe] = useState<Principal | null>(null);
   const [telegramId, setTelegramId] = useState("");
   const [user, setUser] = useState<User | null>(null);
   const [amount, setAmount] = useState("100000");
@@ -18,11 +26,23 @@ export function App() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  function saveKey(e: FormEvent) {
+  async function loadMe() {
+    const res = await adminFetch("/v1/admin/me");
+    const body = await res.json();
+    if (!res.ok) {
+      setMe(null);
+      setError(body.error?.message ?? res.statusText);
+      return;
+    }
+    setMe(body);
+    setError(null);
+  }
+
+  async function saveKey(e: FormEvent) {
     e.preventDefault();
     setAdminKey(key);
     setMessage("Saved admin key locally.");
-    setError(null);
+    await loadMe();
   }
 
   async function lookup(e: FormEvent) {
@@ -69,9 +89,15 @@ export function App() {
     <main>
       <h1>Admin</h1>
       <p className="muted">
-        Panel for <code>X-Admin-Key</code>. API: {apiURL()}. Swagger:{" "}
+        ABAC admin panel (<code>X-Admin-Key</code>). API: {apiURL()}. Swagger:{" "}
         <a href={`${apiURL()}/v1/admin/docs`}>/v1/admin/docs</a>
       </p>
+      {me && (
+        <p className="ok">
+          {me.name} · {String(me.attrs.department ?? "")} · clearance {String(me.attrs.clearance ?? "")} ·
+          max {String(me.attrs.max_amount ?? "")}
+        </p>
+      )}
 
       <form onSubmit={saveKey} className="card">
         <label>

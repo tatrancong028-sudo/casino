@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 
+	"github.com/tatrancong028-sudo/casino/internal/abac"
 	"github.com/tatrancong028-sudo/casino/internal/config"
 	"github.com/tatrancong028-sudo/casino/internal/game"
 	"github.com/tatrancong028-sudo/casino/internal/game/slot"
@@ -21,6 +22,7 @@ type Server struct {
 	Store  *store.Store
 	Wallet *wallet.Service
 	Engine *game.Engine
+	ABAC   *abac.Engine
 	Slot   *slot.Service
 	Hub    *ws.Hub
 	WS     *ws.Handler
@@ -74,7 +76,11 @@ func (s *Server) router() chi.Router {
 			r.Get("/docs", s.adminDocs)
 			r.Get("/openapi.yaml", s.adminOpenAPI)
 			r.Group(func(r chi.Router) {
-				r.Use(adminAuth(s.Cfg.AdminAPIKey))
+				r.Use(s.adminIdentify)
+				r.Get("/me", s.adminMe)
+				r.Get("/policies", s.adminListPolicies)
+				r.Get("/admins", s.adminListAdmins)
+				r.Post("/admins", s.adminCreateAdmin)
 				r.Post("/wallets/credit", s.adminCredit)
 				r.Post("/wallets/debit", s.adminDebit)
 				r.Get("/users/{id}", s.adminGetUser)
