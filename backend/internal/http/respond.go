@@ -56,6 +56,8 @@ func writeErr(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "user_locked", "user is locked")
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, wallet.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "not found")
+	case errors.Is(err, store.ErrConflict):
+		writeError(w, http.StatusConflict, "conflict", "already exists")
 	default:
 		writeError(w, http.StatusInternalServerError, "internal", "internal error")
 	}

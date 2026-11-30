@@ -5,8 +5,11 @@ info:
     Internal admin HTTP API. No deposit or withdraw; credit and debit only.
     Amounts are integer đồng (`BIGINT`, 1 = 1 displayed unit).
 
-    Authenticate mutating and lookup routes with header `X-Admin-Key`.
-    This spec and Swagger UI (`GET /v1/admin/docs`) are unauthenticated.
+    Authenticate with header `X-Admin-Key` (per-admin key, hashed at rest).
+    Authorization is ABAC: subject attributes (`department`, `clearance`,
+    `max_amount`) plus action/resource are evaluated against deny-overrides
+    policies. Default deny. This spec and Swagger UI (`GET /v1/admin/docs`)
+    are unauthenticated.
   version: "1.0.0"
 
 servers:
@@ -22,6 +25,8 @@ tags:
     description: Lookup, lock, unlock, ledger
   - name: rounds
     description: Round inspection
+  - name: abac
+    description: Admin identity, policies, and principals
 
 security:
   - AdminKey: []
@@ -55,6 +60,113 @@ paths:
               schema:
                 type: string
 
+  /v1/admin/me:
+    get:
+      tags: [abac]
+      summary: Current admin principal
+      operationId: adminMe
+      responses:
+        "200":
+          description: Authenticated admin attributes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPrincipal"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /v1/admin/policies:
+    get:
+      tags: [abac]
+      summary: List ABAC policies
+      operationId: adminListPolicies
+      responses:
+        "200":
+          description: Deny-overrides policy set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [policies]
+                properties:
+                  policies:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AbacPolicy"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /v1/admin/admins:
+    get:
+      tags: [abac]
+      summary: List admin principals
+      operationId: adminListAdmins
+      responses:
+        "200":
+          description: Admins without API keys
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [admins]
+                properties:
+                  admins:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminPrincipal"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/Internal"
+    post:
+      tags: [abac]
+      summary: Create an admin principal
+      description: Returns `api_key` once. Store it; only the SHA-256 hash is kept.
+      operationId: adminCreateAdmin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, attrs]
+              properties:
+                name:
+                  type: string
+                attrs:
+                  type: object
+                  additionalProperties: true
+                  description: ABAC attributes, e.g. department, clearance, max_amount
+            example:
+              name: night-shift
+              attrs:
+                department: support
+                clearance: standard
+                max_amount: 0
+      responses:
+        "200":
+          description: Created; `api_key` shown once
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/Internal"
+
   /v1/admin/wallets/credit:
     post:
       tags: [wallets]
@@ -85,6 +197,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -122,6 +236,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -161,6 +277,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -184,6 +302,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -216,6 +336,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -246,6 +368,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -285,6 +409,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/Internal"
 
@@ -312,6 +438,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -323,7 +451,7 @@ components:
       type: apiKey
       in: header
       name: X-Admin-Key
-      description: Shared admin secret (`ADMIN_API_KEY`). Compared constant-time. Not a JWT.
+      description: Per-admin API key. Looked up by SHA-256 hash. ABAC uses the principal's attributes, not this key string.
 
   parameters:
     UserID:
@@ -363,6 +491,26 @@ components:
             error:
               code: unauthorized
               message: invalid admin key
+    Forbidden:
+      description: Authenticated but ABAC denied the action
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: forbidden
+              message: no permit for action wallet.credit
+    Conflict:
+      description: Unique constraint (duplicate admin name or key)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: conflict
+              message: already exists
     NotFound:
       description: User or round not found
       content:
@@ -385,6 +533,49 @@ components:
               message: internal error
 
   schemas:
+    AdminPrincipal:
+      type: object
+      required: [id, name, status, attrs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum: [active, disabled]
+        attrs:
+          type: object
+          additionalProperties: true
+          description: ABAC attributes (department, clearance, max_amount, …)
+    AdminCreated:
+      allOf:
+        - $ref: "#/components/schemas/AdminPrincipal"
+        - type: object
+          properties:
+            api_key:
+              type: string
+              description: Shown once at creation
+    AbacPolicy:
+      type: object
+      required: [id, name, action, effect, when]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        action:
+          type: string
+          description: Specific action or `*`
+        effect:
+          type: string
+          enum: [permit, deny]
+        when:
+          type: object
+          additionalProperties: true
+          description: Predicate over subject.*, resource.*, env.*
     Error:
       type: object
       required: [error]

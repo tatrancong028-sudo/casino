@@ -31,14 +31,18 @@ Slot: min 1000 / max 100000, tối đa 5 line, RTP mục tiêu 94% (`rtp_bps=940
 
 ## 2. HTTP admin — panel / operations
 
-Prefix `/v1/admin`. Header `X-Admin-Key` so constant-time với `ADMIN_API_KEY`. Không JWT admin giai đoạn 1. Mọi lệnh ví bắt buộc `request_id` (UUID). `amount` luôn dương.
+Prefix `/v1/admin`. Header `X-Admin-Key` (mỗi admin một key, hash SHA-256). Không JWT admin. Phân quyền **ABAC**: subject (`department`, `clearance`, `max_amount`) + action + resource; policy deny-overrides, mặc định deny. 401 sai key; 403 policy từ chối. Mọi lệnh ví bắt buộc `request_id` (UUID). `amount` luôn dương.
 
 | Function | Method / path | Việc | Input | Ghi chú |
 | --- | --- | --- | --- | --- |
 | Admin docs | `GET /v1/admin/docs` | Swagger UI | — | Không cần key |
 | Admin spec | `GET /v1/admin/openapi.yaml` | OpenAPI 3 | — | Không cần key |
-| Cộng tiền | `POST /v1/admin/wallets/credit` | `delta = +amount`, ledger `admin_credit` | `{ user_id, amount, request_id, note }` | 400 nếu `amount≤0`; 200 nếu trùng `request_id` (trả ledger cũ) |
-| Trừ tiền | `POST /v1/admin/wallets/debit` | `delta = -amount`, ledger `admin_debit` | `{ user_id, amount, request_id, note }` | 409 nếu không đủ; admin debit được user `locked` |
+| Principal | `GET /v1/admin/me` | Subject + attrs | — | `admin.read` |
+| Policies | `GET /v1/admin/policies` | Danh sách policy ABAC | — | `admin.read` |
+| List admins | `GET /v1/admin/admins` | Principal, không trả key | — | `admin.manage` (clearance=full) |
+| Tạo admin | `POST /v1/admin/admins` | Tạo key, trả `api_key` một lần | `{ name, attrs }` | `admin.manage` |
+| Cộng tiền | `POST /v1/admin/wallets/credit` | `delta = +amount`, ledger `admin_credit` | `{ user_id, amount, request_id, note }` | `wallet.credit`; amount ≤ `max_amount`; 400 nếu `amount≤0`; 200 nếu trùng `request_id` |
+| Trừ tiền | `POST /v1/admin/wallets/debit` | `delta = -amount`, ledger `admin_debit` | `{ user_id, amount, request_id, note }` | `wallet.debit`; 409 nếu không đủ; admin debit được user `locked` |
 | Tra user theo id | `GET /v1/admin/users/{id}` | User + balance | path id | |
 | Tìm theo Telegram | `GET /v1/admin/users?telegram_user_id=` | Tra cứu | query int64 | |
 | Khóa user | `POST /v1/admin/users/{id}/lock` | `status=locked` | `{ request_id }` | Từ chối bet mới / spin; admin vẫn debit được |

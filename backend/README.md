@@ -22,6 +22,14 @@ Health: `GET http://localhost:8080/healthz`.
 Public docs: http://localhost:8080/v1/docs  
 Admin docs: http://localhost:8080/v1/admin/docs
 
+Admin ABAC: `X-Admin-Key` identifies a principal; policies use `department`, `clearance`, `max_amount`. Local keys (from `.env.example`):
+
+| Key env | Name | Can |
+| --- | --- | --- |
+| `ADMIN_API_KEY` | bootstrap | everything (`clearance=full`) |
+| `ADMIN_FINANCE_KEY` | finance | credit/debit up to 10_000_000, read |
+| `ADMIN_SUPPORT_KEY` | support | lock/unlock/read, no wallet |
+
 Mint local `initData`:
 
 ```bash

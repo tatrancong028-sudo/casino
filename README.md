@@ -6,7 +6,7 @@ Server is the source of truth. There is no deposit or withdraw; admins credit an
 
 ```
 backend/   Go API — HTTP public, HTTP admin, WebSocket, room loops, slot spin
-admin/     Operations UI (`X-Admin-Key` → `/v1/admin`)
+admin/     Operations UI (`X-Admin-Key` + ABAC → `/v1/admin`)
 web/       Browser client
 miniapp/   Telegram Mini App (React tables, PixiJS slots)
 docs/      Function inventory and layout
