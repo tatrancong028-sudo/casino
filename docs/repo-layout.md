@@ -1,6 +1,6 @@
 # Cấu trúc repo
 
-Bốn package ở thư mục gốc. Giai đoạn 1: **backend** đủ bốn bề mặt API. `admin`, `web`, `miniapp` là khung client (shell + gọi API), chưa có bàn chơi / slot PixiJS.
+Bốn package ở thư mục gốc. Giai đoạn 1: **backend** đủ bốn bề mặt API. `admin` là panel operations (login + tra user / sổ cái / cộng trừ / khóa / round). `web` và `miniapp` là khung client, chưa có bàn chơi / slot PixiJS.
 
 ```
 casino/
