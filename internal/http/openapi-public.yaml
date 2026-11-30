@@ -1,0 +1,611 @@
+openapi: 3.0.3
+info:
+  title: Casino Public API
+  description: |
+    Mini App public HTTP API. Server is the source of truth; there is no deposit or withdraw.
+
+    - `POST /v1/auth/telegram` exchanges verified Telegram `initData` for a JWT (12h).
+    - Other `/v1` JSON routes use `Authorization: Bearer`.
+    - Table games (tài xỉu, baccarat, xóc đĩa) bet over WebSocket, not HTTP.
+    - Slot is HTTP `POST /v1/games/slot/spin`.
+
+    This spec and Swagger UI (`GET /v1/docs`) are unauthenticated.
+  version: "1.0.0"
+
+servers:
+  - url: /
+    description: This process
+
+tags:
+  - name: docs
+    description: OpenAPI spec and Swagger UI
+  - name: health
+    description: Process health
+  - name: auth
+    description: Telegram Mini App login
+  - name: me
+    description: Current player profile and ledger
+  - name: rooms
+    description: Open table rooms and round history
+  - name: slot
+    description: HTTP slot spin
+  - name: realtime
+    description: WebSocket (table rooms)
+
+security:
+  - BearerAuth: []
+
+paths:
+  /v1/docs:
+    get:
+      tags: [docs]
+      summary: Swagger UI
+      security: []
+      responses:
+        "200":
+          description: HTML Swagger UI
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /v1/openapi.yaml:
+    get:
+      tags: [docs]
+      summary: OpenAPI 3 document
+      security: []
+      responses:
+        "200":
+          description: OpenAPI YAML
+          content:
+            application/yaml:
+              schema:
+                type: string
+
+  /healthz:
+    get:
+      tags: [health]
+      summary: Liveness and Postgres ping
+      security: []
+      responses:
+        "200":
+          description: Database reachable
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+        "503":
+          description: Database unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /v1/auth/telegram:
+    post:
+      tags: [auth]
+      summary: Login with Telegram Mini App initData
+      description: |
+        Verifies HMAC-SHA256 per Bot API. `auth_date` must be within 24h.
+        Upserts `users` + zero wallet. Returns JWT HS256 (12h) with `user_id` and `tg_id`.
+      security: []
+      operationId: telegramAuth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [initData]
+              properties:
+                initData:
+                  type: string
+                  description: Raw Mini App initData query string
+      responses:
+        "200":
+          description: JWT and user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Invalid or expired initData
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: invalid_initdata
+                  message: invalid telegram initData
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/me:
+    get:
+      tags: [me]
+      summary: Current user and balance
+      operationId: getMe
+      responses:
+        "200":
+          description: Player profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/me/ledger:
+    get:
+      tags: [me]
+      summary: Own wallet ledger
+      description: Newest first. Pass `cursor` as the last `items[].id` from the previous page.
+      operationId: getMyLedger
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Ledger page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/rooms:
+    get:
+      tags: [rooms]
+      summary: Open table rooms
+      description: Slot is HTTP-only and is not listed (room `slot:http` is closed).
+      operationId: listRooms
+      responses:
+        "200":
+          description: Open rooms with live snapshot when the engine is running
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rooms]
+                properties:
+                  rooms:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RoomSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/rooms/{id}/rounds:
+    get:
+      tags: [rooms]
+      summary: Settled round history
+      description: Newest settled rounds first (tài xỉu cầu, etc.).
+      operationId: listRoomRounds
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Room id, e.g. `taixiu:lobby`
+          example: taixiu:lobby
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Settled rounds
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rounds]
+                properties:
+                  rounds:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Round"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/games/slot/spin:
+    post:
+      tags: [slot]
+      summary: Spin the slot
+      description: |
+        Hold stake, RNG 5×3 reels, settle in one transaction. Idempotent on `client_bet_id`.
+        `stake` 1000–100000, must divide evenly by `lines` (default 5). RTP target 94%, no rake.
+      operationId: slotSpin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client_bet_id, stake]
+              properties:
+                client_bet_id:
+                  type: string
+                  format: uuid
+                stake:
+                  type: integer
+                  format: int64
+                  minimum: 1000
+                  maximum: 100000
+                lines:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                  default: 5
+            example:
+              client_bet_id: 22222222-2222-2222-2222-222222222222
+              stake: 1000
+              lines: 5
+      responses:
+        "200":
+          description: Spin result (including idempotent replay)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpinReply"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: insufficient_funds or user_locked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/ws:
+    get:
+      tags: [realtime]
+      summary: WebSocket (table rooms)
+      description: |
+        Upgrade to WebSocket. Auth is query `token` (same JWT as HTTP Bearer).
+
+        Envelope `{ "type": string, "payload": object }`.
+
+        Client → server: `join` `{room_id}`, `leave`, `bet` `{room_id, client_bet_id, market, stake}`, `ping`.
+
+        Server → client: `hello`, `room_state`, `bet_accepted`, `bet_rejected`,
+        `round_open`, `round_locked` (animate after this), `round_settled`, `balance`, `pong`.
+
+        One connection per user; join at most one live room. Slot does not use WS.
+        Swagger UI cannot exercise this socket; use a WS client.
+      security: []
+      operationId: websocket
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+          description: JWT from POST /v1/auth/telegram
+      responses:
+        "101":
+          description: Switching Protocols (WebSocket)
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    BadRequest:
+      description: Invalid JSON or query
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Missing or invalid Bearer token
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: unauthorized
+              message: missing bearer token
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Internal:
+      description: Unexpected error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+
+    User:
+      type: object
+      required: [id, telegram_user_id, display_name, status, balance, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        telegram_user_id:
+          type: integer
+          format: int64
+        display_name:
+          type: string
+        status:
+          type: string
+          enum: [active, locked]
+        balance:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+
+    AuthResponse:
+      type: object
+      required: [token, user]
+      properties:
+        token:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+
+    LedgerEntry:
+      type: object
+      required: [id, user_id, delta, balance_after, type, ref_type, ref_id, request_id, note, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        delta:
+          type: integer
+          format: int64
+        balance_after:
+          type: integer
+          format: int64
+        type:
+          type: string
+          enum: [admin_credit, admin_debit, bet_hold, bet_win, bet_refund]
+        ref_type:
+          type: string
+          enum: [admin_request, bet]
+        ref_id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    LedgerPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LedgerEntry"
+        next_cursor:
+          type: string
+
+    RoomSummary:
+      type: object
+      required: [id, game, status]
+      properties:
+        id:
+          type: string
+          example: taixiu:lobby
+        game:
+          type: string
+          enum: [taixiu, baccarat, xocdia, slot]
+        status:
+          type: string
+          enum: [open, closed]
+        phase:
+          type: string
+        round_id:
+          type: string
+          format: uuid
+          nullable: true
+        seq:
+          type: integer
+          format: int64
+        betting_closes_at:
+          type: string
+          format: date-time
+          nullable: true
+        pots:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        markets:
+          type: array
+          items:
+            type: string
+        min_bet:
+          type: integer
+          format: int64
+        max_bet:
+          type: integer
+          format: int64
+
+    Round:
+      type: object
+      required: [id, room_id, game, seq, phase, betting_closes_at, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        room_id:
+          type: string
+        game:
+          type: string
+        seq:
+          type: integer
+          format: int64
+        phase:
+          type: string
+          enum: [betting, locked, settled]
+        result:
+          nullable: true
+        betting_closes_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        settled_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    Bet:
+      type: object
+      required: [id, round_id, user_id, client_bet_id, market, stake, status, payout, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        round_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        client_bet_id:
+          type: string
+          format: uuid
+        market:
+          type: string
+        stake:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [held, won, lost, refunded, void]
+        payout:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+
+    LineWin:
+      type: object
+      properties:
+        line:
+          type: integer
+        symbol:
+          type: string
+        count:
+          type: integer
+        multiplier:
+          type: integer
+          format: int64
+        payout:
+          type: integer
+          format: int64
+
+    SpinReply:
+      type: object
+      required: [round_id, bet, balance, reels, seed_id, payout]
+      properties:
+        round_id:
+          type: string
+          format: uuid
+        bet:
+          $ref: "#/components/schemas/Bet"
+        balance:
+          type: integer
+          format: int64
+        reels:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items:
+            type: array
+            minItems: 3
+            maxItems: 3
+            items:
+              type: string
+        seed_id:
+          type: string
+        paylines:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineWin"
+        payout:
+          type: integer
+          format: int64
+          description: Amount credited on this spin (0 if lost)

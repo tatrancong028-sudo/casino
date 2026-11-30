@@ -1,0 +1,580 @@
+openapi: 3.0.3
+info:
+  title: Casino Admin API
+  description: |
+    Internal admin HTTP API. No deposit or withdraw; credit and debit only.
+    Amounts are integer đồng (`BIGINT`, 1 = 1 displayed unit).
+
+    Authenticate mutating and lookup routes with header `X-Admin-Key`.
+    This spec and Swagger UI (`GET /v1/admin/docs`) are unauthenticated.
+  version: "1.0.0"
+
+servers:
+  - url: /
+    description: This process
+
+tags:
+  - name: docs
+    description: OpenAPI spec and Swagger UI
+  - name: wallets
+    description: Admin credit and debit
+  - name: users
+    description: Lookup, lock, unlock, ledger
+  - name: rounds
+    description: Round inspection
+
+security:
+  - AdminKey: []
+
+paths:
+  /v1/admin/docs:
+    get:
+      tags: [docs]
+      summary: Swagger UI
+      description: Browser UI for this spec. No admin key required.
+      security: []
+      responses:
+        "200":
+          description: HTML Swagger UI
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /v1/admin/openapi.yaml:
+    get:
+      tags: [docs]
+      summary: OpenAPI 3 document
+      description: YAML spec served by this process. No admin key required.
+      security: []
+      responses:
+        "200":
+          description: OpenAPI YAML
+          content:
+            application/yaml:
+              schema:
+                type: string
+
+  /v1/admin/wallets/credit:
+    post:
+      tags: [wallets]
+      summary: Credit a wallet
+      description: |
+        `delta = +amount`. `amount` must be positive.
+        Repeating the same `request_id` returns the original ledger row with `duplicate: true`.
+      operationId: adminCredit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WalletMutationRequest"
+            example:
+              user_id: 11111111-1111-1111-1111-111111111111
+              amount: 100000
+              request_id: 22222222-2222-2222-2222-222222222222
+              note: seed
+      responses:
+        "200":
+          description: Credit applied or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletMutationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/wallets/debit:
+    post:
+      tags: [wallets]
+      summary: Debit a wallet
+      description: |
+        `delta = -amount`. `amount` must be positive.
+        Fails with 409 if the balance would go negative.
+        Repeating the same `request_id` returns the original ledger row with `duplicate: true`.
+        Allowed even when the user is locked.
+      operationId: adminDebit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WalletMutationRequest"
+            example:
+              user_id: 11111111-1111-1111-1111-111111111111
+              amount: 1000
+              request_id: 33333333-3333-3333-3333-333333333333
+              note: correction
+      responses:
+        "200":
+          description: Debit applied or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletMutationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Insufficient funds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: insufficient_funds
+                  message: insufficient funds
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/users:
+    get:
+      tags: [users]
+      summary: Find user by Telegram id
+      operationId: adminFindUser
+      parameters:
+        - name: telegram_user_id
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+          description: Telegram user id from Mini App initData
+      responses:
+        "200":
+          description: User and balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/users/{id}:
+    get:
+      tags: [users]
+      summary: Get user by id
+      operationId: adminGetUser
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      responses:
+        "200":
+          description: User and balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/users/{id}/lock:
+    post:
+      tags: [users]
+      summary: Lock a user
+      description: |
+        Sets `status=locked`. Locked users cannot place new bets; admin debit still works.
+        `request_id` in the body is accepted and ignored (lock is naturally idempotent).
+      operationId: adminLockUser
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StatusRequest"
+      responses:
+        "200":
+          description: User is locked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/users/{id}/unlock:
+    post:
+      tags: [users]
+      summary: Unlock a user
+      description: Sets `status=active`. `request_id` in the body is accepted and ignored.
+      operationId: adminUnlockUser
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StatusRequest"
+      responses:
+        "200":
+          description: User is active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/users/{id}/ledger:
+    get:
+      tags: [users]
+      summary: List wallet ledger
+      description: Newest first. Pass `cursor` as the last `items[].id` from the previous page.
+      operationId: adminUserLedger
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Ledger entry id to page after (exclusive)
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Ledger page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/rounds/{id}:
+    get:
+      tags: [rounds]
+      summary: Get round with bets
+      operationId: adminGetRound
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Round id
+      responses:
+        "200":
+          description: Round and its bets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoundDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+components:
+  securitySchemes:
+    AdminKey:
+      type: apiKey
+      in: header
+      name: X-Admin-Key
+      description: Shared admin secret (`ADMIN_API_KEY`). Compared constant-time. Not a JWT.
+
+  parameters:
+    UserID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Internal user UUID (not Telegram id)
+
+  responses:
+    BadRequest:
+      description: Invalid JSON, missing fields, non-positive amount, or bad id
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            invalid_body:
+              value:
+                error:
+                  code: invalid_body
+                  message: user_id and request_id required
+            invalid_amount:
+              value:
+                error:
+                  code: invalid_amount
+                  message: amount must be positive
+    Unauthorized:
+      description: Missing or wrong X-Admin-Key
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: unauthorized
+              message: invalid admin key
+    NotFound:
+      description: User or round not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: not_found
+              message: not found
+    Internal:
+      description: Unexpected error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: internal
+              message: internal error
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+
+    WalletMutationRequest:
+      type: object
+      required: [user_id, amount, request_id]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Always positive. Credit adds this; debit subtracts this.
+        request_id:
+          type: string
+          format: uuid
+          description: Idempotency key for the whole ledger
+        note:
+          type: string
+          description: Stored on the ledger row
+
+    WalletMutationResponse:
+      type: object
+      required: [ledger, duplicate]
+      properties:
+        ledger:
+          $ref: "#/components/schemas/LedgerEntry"
+        duplicate:
+          type: boolean
+          description: True when request_id already existed and the original row was returned
+
+    StatusRequest:
+      type: object
+      properties:
+        request_id:
+          type: string
+          format: uuid
+
+    User:
+      type: object
+      required: [id, telegram_user_id, display_name, status, balance, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        telegram_user_id:
+          type: integer
+          format: int64
+        display_name:
+          type: string
+        status:
+          type: string
+          enum: [active, locked]
+        balance:
+          type: integer
+          format: int64
+          description: Available đồng
+        created_at:
+          type: string
+          format: date-time
+
+    LedgerEntry:
+      type: object
+      required: [id, user_id, delta, balance_after, type, ref_type, ref_id, request_id, note, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        delta:
+          type: integer
+          format: int64
+          description: Positive credit, negative debit
+        balance_after:
+          type: integer
+          format: int64
+        type:
+          type: string
+          enum: [admin_credit, admin_debit, bet_hold, bet_win, bet_refund]
+        ref_type:
+          type: string
+          enum: [admin_request, bet]
+        ref_id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    LedgerPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LedgerEntry"
+        next_cursor:
+          type: string
+          description: Empty when there are no items; otherwise last item id for the next page
+
+    RoundDetail:
+      type: object
+      required: [round, bets]
+      properties:
+        round:
+          $ref: "#/components/schemas/Round"
+        bets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Bet"
+
+    Round:
+      type: object
+      required: [id, room_id, game, seq, phase, betting_closes_at, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        room_id:
+          type: string
+        game:
+          type: string
+          enum: [taixiu, baccarat, xocdia, slot]
+        seq:
+          type: integer
+          format: int64
+        phase:
+          type: string
+          enum: [betting, locked, settled]
+        result:
+          description: Game-specific JSON, set after lock
+          nullable: true
+        betting_closes_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        settled_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    Bet:
+      type: object
+      required: [id, round_id, user_id, client_bet_id, market, stake, status, payout, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        round_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        client_bet_id:
+          type: string
+          format: uuid
+        market:
+          type: string
+        stake:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [held, won, lost, refunded, void]
+        payout:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
