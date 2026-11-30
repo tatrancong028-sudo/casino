@@ -15,7 +15,7 @@ set -a && source backend/.env && set +a
 make -C backend run
 ```
 
-Or `docker compose up --build api` (API talks to compose `postgres` / `redis` hostnames).
+Or `docker compose up --build` (API + admin panel; API talks to compose `postgres` / `redis` hostnames). Admin panel: http://localhost:5175.
 
 Health: `GET http://localhost:8080/healthz`.
 

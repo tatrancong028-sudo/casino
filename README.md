@@ -30,7 +30,10 @@ API: http://localhost:8080/healthz
 Public Swagger: http://localhost:8080/v1/docs  
 Admin Swagger: http://localhost:8080/v1/admin/docs
 
-Or one process for the API too: `docker compose up --build`.
+Or API + admin panel + Postgres + Redis: `docker compose up --build`.
+
+API: http://localhost:8080/healthz  
+Admin panel: http://localhost:5175 (proxies `/v1` to the API so the login cookie works)
 
 Frontends (after `npm install` at repo root):
 

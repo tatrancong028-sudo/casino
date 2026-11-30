@@ -28,6 +28,7 @@ services:
   api:
     build:
       context: ./backend
+    container_name: casino-api
     ports:
       - "8080:8080"
     environment:
@@ -48,6 +49,15 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  admin:
+    build:
+      context: ./admin
+    container_name: casino-admin
+    ports:
+      - "5175:80"
+    depends_on:
+      - api
 
 volumes:
   casino_pg:
