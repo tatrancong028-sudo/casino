@@ -1,5 +1,5 @@
-import { FormEvent, useState } from "react";
-import { adminFetch, apiURL, getAdminKey, setAdminKey } from "./api";
+import { FormEvent, useEffect, useState } from "react";
+import { Principal, adminFetch, apiURL, login, logout } from "./api";
 
 type User = {
   id: string;
@@ -9,15 +9,9 @@ type User = {
   balance: number;
 };
 
-type Principal = {
-  id: string;
-  name: string;
-  status: string;
-  attrs: Record<string, unknown>;
-};
-
 export function App() {
-  const [key, setKey] = useState(getAdminKey);
+  const [username, setUsername] = useState("bootstrap");
+  const [password, setPassword] = useState("");
   const [me, setMe] = useState<Principal | null>(null);
   const [telegramId, setTelegramId] = useState("");
   const [user, setUser] = useState<User | null>(null);
@@ -28,21 +22,35 @@ export function App() {
 
   async function loadMe() {
     const res = await adminFetch("/v1/admin/me");
-    const body = await res.json();
     if (!res.ok) {
       setMe(null);
-      setError(body.error?.message ?? res.statusText);
       return;
     }
-    setMe(body);
-    setError(null);
+    setMe(await res.json());
   }
 
-  async function saveKey(e: FormEvent) {
+  useEffect(() => {
+    void loadMe();
+  }, []);
+
+  async function onLogin(e: FormEvent) {
     e.preventDefault();
-    setAdminKey(key);
-    setMessage("Saved admin key locally.");
-    await loadMe();
+    setError(null);
+    try {
+      const body = await login(username, password);
+      setMe(body.admin);
+      setMessage("Signed in.");
+    } catch (err) {
+      setMe(null);
+      setError(err instanceof Error ? err.message : "login failed");
+    }
+  }
+
+  async function onLogout() {
+    await logout();
+    setMe(null);
+    setUser(null);
+    setMessage("Signed out.");
   }
 
   async function lookup(e: FormEvent) {
@@ -89,55 +97,70 @@ export function App() {
     <main>
       <h1>Admin</h1>
       <p className="muted">
-        ABAC admin panel (<code>X-Admin-Key</code>). API: {apiURL()}. Swagger:{" "}
-        <a href={`${apiURL()}/v1/admin/docs`}>/v1/admin/docs</a>
+        Browser panel. Staff table <code>admins</code> (not Telegram <code>users</code>). API via{" "}
+        {apiURL() || "same origin"} · <a href={`${apiURL()}/v1/admin/docs`}>docs</a>
       </p>
-      {me && (
-        <p className="ok">
-          {me.name} · {String(me.attrs.department ?? "")} · clearance {String(me.attrs.clearance ?? "")} ·
-          max {String(me.attrs.max_amount ?? "")}
-        </p>
-      )}
 
-      <form onSubmit={saveKey} className="card">
-        <label>
-          Admin API key
-          <input value={key} onChange={(e) => setKey(e.target.value)} type="password" autoComplete="off" />
-        </label>
-        <button type="submit">Save key</button>
-      </form>
-
-      <form onSubmit={lookup} className="card">
-        <label>
-          Telegram user id
-          <input value={telegramId} onChange={(e) => setTelegramId(e.target.value)} inputMode="numeric" />
-        </label>
-        <button type="submit">Lookup</button>
-      </form>
-
-      {user && (
-        <section className="card">
-          <h2>{user.display_name}</h2>
-          <p>
-            {user.id} · tg {user.telegram_user_id} · {user.status} · balance {user.balance}
+      {!me ? (
+        <form onSubmit={onLogin} className="card">
+          <label>
+            Username
+            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
+          </label>
+          <label>
+            Password
+            <input
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              type="password"
+              autoComplete="current-password"
+            />
+          </label>
+          <button type="submit">Sign in</button>
+        </form>
+      ) : (
+        <>
+          <p className="ok">
+            {me.display_name || me.username} · {String(me.attrs.department ?? "")} · clearance{" "}
+            {String(me.attrs.clearance ?? "")} · max {String(me.attrs.max_amount ?? "")}
           </p>
-          <label>
-            Amount (đồng)
-            <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" />
-          </label>
-          <label>
-            Note
-            <input value={note} onChange={(e) => setNote(e.target.value)} />
-          </label>
-          <div className="row">
-            <button type="button" onClick={() => money("credit")}>
-              Credit
-            </button>
-            <button type="button" className="secondary" onClick={() => money("debit")}>
-              Debit
-            </button>
-          </div>
-        </section>
+          <button type="button" className="secondary" onClick={onLogout}>
+            Sign out
+          </button>
+
+          <form onSubmit={lookup} className="card">
+            <label>
+              Telegram user id
+              <input value={telegramId} onChange={(e) => setTelegramId(e.target.value)} inputMode="numeric" />
+            </label>
+            <button type="submit">Lookup</button>
+          </form>
+
+          {user && (
+            <section className="card">
+              <h2>{user.display_name}</h2>
+              <p>
+                {user.id} · tg {user.telegram_user_id} · {user.status} · balance {user.balance}
+              </p>
+              <label>
+                Amount (đồng)
+                <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" />
+              </label>
+              <label>
+                Note
+                <input value={note} onChange={(e) => setNote(e.target.value)} />
+              </label>
+              <div className="row">
+                <button type="button" onClick={() => money("credit")}>
+                  Credit
+                </button>
+                <button type="button" className="secondary" onClick={() => money("debit")}>
+                  Debit
+                </button>
+              </div>
+            </section>
+          )}
+        </>
       )}
 
       {message && <p className="ok">{message}</p>}

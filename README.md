@@ -6,13 +6,15 @@ Server is the source of truth. There is no deposit or withdraw; admins credit an
 
 ```
 backend/   Go API — HTTP public, HTTP admin, WebSocket, room loops, slot spin
-admin/     Operations UI (`X-Admin-Key` + ABAC → `/v1/admin`)
+admin/     Operations UI (username/password + ABAC → `/v1/admin`)
 web/       Browser client
 miniapp/   Telegram Mini App (React tables, PixiJS slots)
 docs/      Function inventory and layout
 ```
 
-Layout detail: [docs/repo-layout.md](docs/repo-layout.md).  
+Layout: [docs/repo-layout.md](docs/repo-layout.md).  
+Design: [docs/backend-design.md](docs/backend-design.md).  
+Admin login: [docs/admin-auth.md](docs/admin-auth.md).  
 Backend functions: [docs/backend-functions.md](docs/backend-functions.md).
 
 ## Run locally
@@ -28,7 +30,10 @@ API: http://localhost:8080/healthz
 Public Swagger: http://localhost:8080/v1/docs  
 Admin Swagger: http://localhost:8080/v1/admin/docs
 
-Or one process for the API too: `docker compose up --build`.
+Or API + admin panel + Postgres + Redis: `docker compose up --build`.
+
+API: http://localhost:8080/healthz  
+Admin panel: http://localhost:5175 (proxies `/v1` to the API so the login cookie works)
 
 Frontends (after `npm install` at repo root):
 
