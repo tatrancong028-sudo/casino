@@ -75,6 +75,8 @@ func (s *Server) router() chi.Router {
 		r.Route("/admin", func(r chi.Router) {
 			r.Get("/docs", s.adminDocs)
 			r.Get("/openapi.yaml", s.adminOpenAPI)
+			r.Post("/auth/login", s.adminLogin)
+			r.Post("/auth/logout", s.adminLogout)
 			r.Group(func(r chi.Router) {
 				r.Use(s.adminIdentify)
 				r.Get("/me", s.adminMe)
@@ -103,7 +105,7 @@ func (s *Server) cors() func(http.Handler) http.Handler {
 	return cors.Handler(cors.Options{
 		AllowedOrigins:   origins,
 		AllowedMethods:   []string{"GET", "POST", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Admin-Key"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type"},
 		AllowCredentials: s.Cfg.CORSOrigin != "*" && s.Cfg.CORSOrigin != "",
 		MaxAge:           300,
 	})

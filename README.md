@@ -6,13 +6,15 @@ Server is the source of truth. There is no deposit or withdraw; admins credit an
 
 ```
 backend/   Go API — HTTP public, HTTP admin, WebSocket, room loops, slot spin
-admin/     Operations UI (`X-Admin-Key` + ABAC → `/v1/admin`)
+admin/     Operations UI (username/password + ABAC → `/v1/admin`)
 web/       Browser client
 miniapp/   Telegram Mini App (React tables, PixiJS slots)
 docs/      Function inventory and layout
 ```
 
-Layout detail: [docs/repo-layout.md](docs/repo-layout.md).  
+Layout: [docs/repo-layout.md](docs/repo-layout.md).  
+Design: [docs/backend-design.md](docs/backend-design.md).  
+Admin login: [docs/admin-auth.md](docs/admin-auth.md).  
 Backend functions: [docs/backend-functions.md](docs/backend-functions.md).
 
 ## Run locally

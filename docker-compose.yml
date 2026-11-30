@@ -35,9 +35,12 @@ services:
       DATABASE_URL: postgres://casino:casino@postgres:5432/casino?sslmode=disable
       REDIS_URL: redis://redis:6379/0
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-dev-telegram-bot-token}
-      ADMIN_API_KEY: ${ADMIN_API_KEY:-dev-admin-api-key}
-      ADMIN_SUPPORT_KEY: ${ADMIN_SUPPORT_KEY:-dev-admin-support-key}
-      ADMIN_FINANCE_KEY: ${ADMIN_FINANCE_KEY:-dev-admin-finance-key}
+      ADMIN_BOOTSTRAP_USERNAME: ${ADMIN_BOOTSTRAP_USERNAME:-bootstrap}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-dev-admin-password}
+      ADMIN_SUPPORT_USERNAME: ${ADMIN_SUPPORT_USERNAME:-support}
+      ADMIN_SUPPORT_PASSWORD: ${ADMIN_SUPPORT_PASSWORD:-dev-support-password}
+      ADMIN_FINANCE_USERNAME: ${ADMIN_FINANCE_USERNAME:-finance}
+      ADMIN_FINANCE_PASSWORD: ${ADMIN_FINANCE_PASSWORD:-dev-finance-password}
       JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-me}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
     depends_on:

@@ -17,7 +17,7 @@ casino/
 | `backend` | `:8080` | nguồn sự thật |
 | `miniapp` | `:5173` | JWT từ `initData` |
 | `web` | `:5174` | cùng JWT public (paste token local) |
-| `admin` | `:5175` | header `X-Admin-Key` |
+| `admin` | `:5175` | username/password → cookie `admin_session` or Bearer |
 
 Chạy API:
 

@@ -1,0 +1,10 @@
+ALTER TABLE admins ADD COLUMN name TEXT;
+UPDATE admins SET name = username;
+ALTER TABLE admins ALTER COLUMN name SET NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS admins_name_key ON admins (name);
+
+ALTER TABLE admins ADD COLUMN key_hash TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE admins DROP COLUMN IF EXISTS password_hash;
+ALTER TABLE admins DROP COLUMN IF EXISTS display_name;
+ALTER TABLE admins DROP COLUMN IF EXISTS username;

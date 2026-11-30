@@ -16,9 +16,8 @@ import (
 func testRouter() chi.Router {
 	s := &Server{
 		Cfg: config.Config{
-			JWTSecret:   "test-jwt",
-			AdminAPIKey: "test-admin",
-			CORSOrigin:  "*",
+			JWTSecret:  "test-jwt",
+			CORSOrigin: "*",
 		},
 		WS: &ws.Handler{},
 	}
@@ -134,6 +133,6 @@ func TestDocsServedWithoutAuth(t *testing.T) {
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("admin lookup without key status %d", rec.Code)
+		t.Fatalf("admin lookup without session status %d", rec.Code)
 	}
 }

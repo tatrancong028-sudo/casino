@@ -5,11 +5,13 @@ info:
     Internal admin HTTP API. No deposit or withdraw; credit and debit only.
     Amounts are integer đồng (`BIGINT`, 1 = 1 displayed unit).
 
-    Authenticate with header `X-Admin-Key` (per-admin key, hashed at rest).
-    Authorization is ABAC: subject attributes (`department`, `clearance`,
-    `max_amount`) plus action/resource are evaluated against deny-overrides
-    policies. Default deny. This spec and Swagger UI (`GET /v1/admin/docs`)
-    are unauthenticated.
+    Staff accounts live in table `admins` (not player `users`). The admin
+    panel is a browser app: `POST /v1/admin/auth/login` with username and
+    password returns a JWT (`typ=admin`, 12h) and sets cookie `admin_session`.
+
+    Send `Authorization: Bearer` or the cookie. Player JWTs are rejected.
+    Authorization is ABAC on `department`, `clearance`, `max_amount`.
+    Default deny. Swagger UI (`GET /v1/admin/docs`) is unauthenticated.
   version: "1.0.0"
 
 servers:
@@ -27,16 +29,18 @@ tags:
     description: Round inspection
   - name: abac
     description: Admin identity, policies, and principals
+  - name: auth
+    description: Browser username/password login
 
 security:
-  - AdminKey: []
+  - AdminBearer: []
 
 paths:
   /v1/admin/docs:
     get:
       tags: [docs]
       summary: Swagger UI
-      description: Browser UI for this spec. No admin key required.
+      description: Browser UI for this spec. No login required.
       security: []
       responses:
         "200":
@@ -50,7 +54,7 @@ paths:
     get:
       tags: [docs]
       summary: OpenAPI 3 document
-      description: YAML spec served by this process. No admin key required.
+      description: YAML spec served by this process. No login required.
       security: []
       responses:
         "200":
@@ -59,6 +63,64 @@ paths:
             application/yaml:
               schema:
                 type: string
+
+  /v1/admin/auth/login:
+    post:
+      tags: [auth]
+      summary: Login with username and password
+      operationId: adminLogin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+                  format: password
+            example:
+              username: bootstrap
+              password: dev-admin-password
+      responses:
+        "200":
+          description: JWT plus admin principal; also sets HttpOnly cookie admin_session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, admin]
+                properties:
+                  token:
+                    type: string
+                  admin:
+                    $ref: "#/components/schemas/AdminPrincipal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /v1/admin/auth/logout:
+    post:
+      tags: [auth]
+      summary: Clear admin session cookie
+      operationId: adminLogout
+      security: []
+      responses:
+        "200":
+          description: Cookie cleared
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
 
   /v1/admin/me:
     get:
@@ -107,7 +169,7 @@ paths:
       operationId: adminListAdmins
       responses:
         "200":
-          description: Admins without API keys
+          description: Staff accounts without password hashes
           content:
             application/json:
               schema:
@@ -127,7 +189,7 @@ paths:
     post:
       tags: [abac]
       summary: Create an admin principal
-      description: Returns `api_key` once. Store it; only the SHA-256 hash is kept.
+      description: Create a staff account. Password is stored as bcrypt; it is not returned.
       operationId: adminCreateAdmin
       requestBody:
         required: true
@@ -135,27 +197,35 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name, attrs]
+              required: [username, password]
               properties:
-                name:
+                username:
+                  type: string
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                display_name:
                   type: string
                 attrs:
                   type: object
                   additionalProperties: true
                   description: ABAC attributes, e.g. department, clearance, max_amount
             example:
-              name: night-shift
+              username: night-shift
+              password: change-me-now
+              display_name: Night shift
               attrs:
                 department: support
                 clearance: standard
                 max_amount: 0
       responses:
         "200":
-          description: Created; `api_key` shown once
+          description: Created principal (no password)
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AdminCreated"
+                $ref: "#/components/schemas/AdminPrincipal"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -447,11 +517,11 @@ paths:
 
 components:
   securitySchemes:
-    AdminKey:
-      type: apiKey
-      in: header
-      name: X-Admin-Key
-      description: Per-admin API key. Looked up by SHA-256 hash. ABAC uses the principal's attributes, not this key string.
+    AdminBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Admin JWT from POST /v1/admin/auth/login (`typ=admin`). Cookie `admin_session` is also accepted.
 
   parameters:
     UserID:
@@ -482,7 +552,7 @@ components:
                   code: invalid_amount
                   message: amount must be positive
     Unauthorized:
-      description: Missing or wrong X-Admin-Key
+      description: Missing/invalid admin JWT or wrong username/password
       content:
         application/json:
           schema:
@@ -490,7 +560,7 @@ components:
           example:
             error:
               code: unauthorized
-              message: invalid admin key
+              message: invalid credentials
     Forbidden:
       description: Authenticated but ABAC denied the action
       content:
@@ -535,12 +605,14 @@ components:
   schemas:
     AdminPrincipal:
       type: object
-      required: [id, name, status, attrs]
+      required: [id, username, display_name, status, attrs]
       properties:
         id:
           type: string
           format: uuid
-        name:
+        username:
+          type: string
+        display_name:
           type: string
         status:
           type: string
@@ -549,14 +621,6 @@ components:
           type: object
           additionalProperties: true
           description: ABAC attributes (department, clearance, max_amount, …)
-    AdminCreated:
-      allOf:
-        - $ref: "#/components/schemas/AdminPrincipal"
-        - type: object
-          properties:
-            api_key:
-              type: string
-              description: Shown once at creation
     AbacPolicy:
       type: object
       required: [id, name, action, effect, when]

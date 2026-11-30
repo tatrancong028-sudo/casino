@@ -31,16 +31,18 @@ Slot: min 1000 / max 100000, tối đa 5 line, RTP mục tiêu 94% (`rtp_bps=940
 
 ## 2. HTTP admin — panel / operations
 
-Prefix `/v1/admin`. Header `X-Admin-Key` (mỗi admin một key, hash SHA-256). Không JWT admin. Phân quyền **ABAC**: subject (`department`, `clearance`, `max_amount`) + action + resource; policy deny-overrides, mặc định deny. 401 sai key; 403 policy từ chối. Mọi lệnh ví bắt buộc `request_id` (UUID). `amount` luôn dương.
+Prefix `/v1/admin`. Nhân sự nằm ở bảng `admins` (không chung `users`). Đăng nhập browser `POST /v1/admin/auth/login` → JWT `typ=admin` 12h + cookie HttpOnly `admin_session`. API nhận Bearer hoặc cookie. JWT người chơi bị từ chối. Phân quyền **ABAC**: subject (`department`, `clearance`, `max_amount`) + action + resource; policy deny-overrides, mặc định deny. 401 sai mật khẩu / token; 403 policy từ chối. Mọi lệnh ví bắt buộc `request_id` (UUID). `amount` luôn dương.
 
 | Function | Method / path | Việc | Input | Ghi chú |
 | --- | --- | --- | --- | --- |
-| Admin docs | `GET /v1/admin/docs` | Swagger UI | — | Không cần key |
-| Admin spec | `GET /v1/admin/openapi.yaml` | OpenAPI 3 | — | Không cần key |
+| Admin docs | `GET /v1/admin/docs` | Swagger UI | — | Không cần login |
+| Admin spec | `GET /v1/admin/openapi.yaml` | OpenAPI 3 | — | Không cần login |
+| Login | `POST /v1/admin/auth/login` | Username/password → JWT + cookie | `{ username, password }` | Không auth |
+| Logout | `POST /v1/admin/auth/logout` | Xóa cookie | — | Không auth |
 | Principal | `GET /v1/admin/me` | Subject + attrs | — | `admin.read` |
 | Policies | `GET /v1/admin/policies` | Danh sách policy ABAC | — | `admin.read` |
-| List admins | `GET /v1/admin/admins` | Principal, không trả key | — | `admin.manage` (clearance=full) |
-| Tạo admin | `POST /v1/admin/admins` | Tạo key, trả `api_key` một lần | `{ name, attrs }` | `admin.manage` |
+| List admins | `GET /v1/admin/admins` | Principal, không trả password | — | `admin.manage` (clearance=full) |
+| Tạo admin | `POST /v1/admin/admins` | Tạo staff, bcrypt password | `{ username, password, display_name, attrs }` | `admin.manage` |
 | Cộng tiền | `POST /v1/admin/wallets/credit` | `delta = +amount`, ledger `admin_credit` | `{ user_id, amount, request_id, note }` | `wallet.credit`; amount ≤ `max_amount`; 400 nếu `amount≤0`; 200 nếu trùng `request_id` |
 | Trừ tiền | `POST /v1/admin/wallets/debit` | `delta = -amount`, ledger `admin_debit` | `{ user_id, amount, request_id, note }` | `wallet.debit`; 409 nếu không đủ; admin debit được user `locked` |
 | Tra user theo id | `GET /v1/admin/users/{id}` | User + balance | path id | |
@@ -107,8 +109,9 @@ Giới hạn: ~20 message/s mỗi user.
 | Function | Việc |
 | --- | --- |
 | Verify Telegram `initData` | HMAC-SHA256 theo Bot API, constant-time; không tin object `user` từ client |
-| Ký / parse JWT | HS256, TTL 12h, claim `user_id` + `tg_id` |
-| So admin key | `crypto/subtle`, không log key |
+| Ký / parse JWT người chơi | HS256, TTL 12h, claim `user_id` + `tg_id` |
+| Login admin | bcrypt `admins.password_hash`; JWT `admin_id` + `username` + `typ=admin` |
+| Cookie session | HttpOnly `admin_session`, SameSite=Lax |
 
 ### 4.2 Ví + sổ cái
 
@@ -211,7 +214,7 @@ Không thiếu function nếu các mục này chưa có:
 - Nạp, rút, payment, Telegram Stars, crypto
 - KYC, giấy phép, geo-block
 - Nakama / Colyseus / microservice tách game
-- Admin UI (chỉ API)
+- Admin panel đầy đủ (báo cáo, audit UI) — giai đoạn này chỉ login + tra cứu + cộng trừ
 - Multi-currency, hoa hồng agent / rebate
 - Chat trong phòng
 - Replay animation phía server
@@ -229,4 +232,4 @@ Không thiếu function nếu các mục này chưa có:
 - User không đọc ledger người khác
 - Stake min/max theo room config
 - Không tin timestamp / result / số dư từ client
-- Admin key và bot token không log
+- Mật khẩu admin / JWT admin / bot token không log

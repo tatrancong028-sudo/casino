@@ -51,7 +51,11 @@ func run(ctx context.Context, cfg config.Config) error {
 		defer rdb.Close()
 	}
 
-	if err := st.BootstrapABAC(ctx, cfg.AdminAPIKey, cfg.AdminSupportKey, cfg.AdminFinanceKey); err != nil {
+	if err := st.BootstrapABAC(ctx,
+		cfg.AdminBootstrapUsername, cfg.AdminBootstrapPassword,
+		cfg.AdminSupportUsername, cfg.AdminSupportPassword,
+		cfg.AdminFinanceUsername, cfg.AdminFinancePassword,
+	); err != nil {
 		return err
 	}
 	policies, err := st.ListPolicies(ctx)

@@ -9,14 +9,16 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tatrancong028-sudo/casino/internal/abac"
+	"github.com/tatrancong028-sudo/casino/internal/auth"
 )
 
 type Admin struct {
-	ID      uuid.UUID
-	Name    string
-	KeyHash string
-	Status  string
-	Attrs   map[string]any
+	ID           uuid.UUID
+	Username     string
+	PasswordHash string
+	DisplayName  string
+	Status       string
+	Attrs        map[string]any
 }
 
 func (a Admin) Subject() abac.Subject {
@@ -26,7 +28,7 @@ func (a Admin) Subject() abac.Subject {
 	}
 	return abac.Subject{
 		ID:     a.ID,
-		Name:   a.Name,
+		Name:   a.Username,
 		Status: a.Status,
 		Attrs:  attrs,
 	}
@@ -35,7 +37,7 @@ func (a Admin) Subject() abac.Subject {
 func scanAdmin(row pgx.Row) (Admin, error) {
 	var a Admin
 	var raw []byte
-	err := row.Scan(&a.ID, &a.Name, &a.KeyHash, &a.Status, &raw)
+	err := row.Scan(&a.ID, &a.Username, &a.PasswordHash, &a.DisplayName, &a.Status, &raw)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Admin{}, ErrNotFound
@@ -50,27 +52,20 @@ func scanAdmin(row pgx.Row) (Admin, error) {
 	return a, nil
 }
 
-func (s *Store) GetAdminByKeyHash(ctx context.Context, keyHash string) (Admin, error) {
-	row := s.Pool.QueryRow(ctx, `
-		SELECT id, name, key_hash, status, attrs
-		FROM admins WHERE key_hash = $1
-	`, keyHash)
+const adminCols = `id, username, password_hash, display_name, status, attrs`
+
+func (s *Store) GetAdminByUsername(ctx context.Context, username string) (Admin, error) {
+	row := s.Pool.QueryRow(ctx, `SELECT `+adminCols+` FROM admins WHERE username = $1`, username)
 	return scanAdmin(row)
 }
 
 func (s *Store) GetAdmin(ctx context.Context, id uuid.UUID) (Admin, error) {
-	row := s.Pool.QueryRow(ctx, `
-		SELECT id, name, key_hash, status, attrs
-		FROM admins WHERE id = $1
-	`, id)
+	row := s.Pool.QueryRow(ctx, `SELECT `+adminCols+` FROM admins WHERE id = $1`, id)
 	return scanAdmin(row)
 }
 
 func (s *Store) ListAdmins(ctx context.Context) ([]Admin, error) {
-	rows, err := s.Pool.Query(ctx, `
-		SELECT id, name, key_hash, status, attrs
-		FROM admins ORDER BY name
-	`)
+	rows, err := s.Pool.Query(ctx, `SELECT `+adminCols+` FROM admins ORDER BY username`)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +76,7 @@ func (s *Store) ListAdmins(ctx context.Context) ([]Admin, error) {
 		if err != nil {
 			return nil, err
 		}
-		a.KeyHash = ""
+		a.PasswordHash = ""
 		out = append(out, a)
 	}
 	return out, rows.Err()
@@ -98,35 +93,49 @@ func (s *Store) InsertAdmin(ctx context.Context, a Admin) (Admin, error) {
 	if a.Status == "" {
 		a.Status = "active"
 	}
+	if a.DisplayName == "" {
+		a.DisplayName = a.Username
+	}
 	_, err = s.Pool.Exec(ctx, `
-		INSERT INTO admins (id, name, key_hash, status, attrs)
-		VALUES ($1, $2, $3, $4, $5)
-	`, a.ID, a.Name, a.KeyHash, a.Status, raw)
+		INSERT INTO admins (id, username, password_hash, display_name, status, attrs)
+		VALUES ($1, $2, $3, $4, $5, $6)
+	`, a.ID, a.Username, a.PasswordHash, a.DisplayName, a.Status, raw)
 	if err != nil {
 		if isUnique(err) {
 			return Admin{}, ErrConflict
 		}
 		return a, err
 	}
+	a.PasswordHash = ""
 	return a, nil
 }
 
-func (s *Store) UpsertAdminByName(ctx context.Context, name, keyHash string, attrs map[string]any) (Admin, error) {
+func (s *Store) EnsureAdminUser(ctx context.Context, username, password, display string, attrs map[string]any) error {
+	if username == "" || password == "" {
+		return nil
+	}
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		return err
+	}
 	raw, err := json.Marshal(attrs)
 	if err != nil {
-		return Admin{}, err
+		return err
 	}
-	id := uuid.New()
-	row := s.Pool.QueryRow(ctx, `
-		INSERT INTO admins (id, name, key_hash, status, attrs)
-		VALUES ($1, $2, $3, 'active', $4)
-		ON CONFLICT (name) DO UPDATE SET
-			key_hash = EXCLUDED.key_hash,
-			attrs = EXCLUDED.attrs,
-			status = 'active'
-		RETURNING id, name, key_hash, status, attrs
-	`, id, name, keyHash, raw)
-	return scanAdmin(row)
+	if display == "" {
+		display = username
+	}
+	_, err = s.Pool.Exec(ctx, `
+		INSERT INTO admins (id, username, password_hash, display_name, status, attrs)
+		VALUES ($1, $2, $3, $4, 'active', $5)
+		ON CONFLICT (username) DO UPDATE SET
+			password_hash = CASE
+				WHEN admins.password_hash = '' THEN EXCLUDED.password_hash
+				ELSE admins.password_hash
+			END,
+			attrs = EXCLUDED.attrs
+	`, uuid.New(), username, hash, display, raw)
+	return err
 }
 
 func (s *Store) ListPolicies(ctx context.Context) ([]abac.Policy, error) {
@@ -185,24 +194,15 @@ func (s *Store) InsertAdminAudit(ctx context.Context, adminID uuid.UUID, action,
 	`, uuid.New(), adminID, action, effect, policyName, raw, reason)
 }
 
-func (s *Store) BootstrapABAC(ctx context.Context, bootstrapKey, supportKey, financeKey string) error {
+func (s *Store) BootstrapABAC(ctx context.Context, bootstrapUser, bootstrapPass, supportUser, supportPass, financeUser, financePass string) error {
 	if err := s.SeedPolicies(ctx, abac.DefaultPolicies()); err != nil {
 		return err
 	}
-	if bootstrapKey != "" {
-		if _, err := s.UpsertAdminByName(ctx, "bootstrap", abac.HashAPIKey(bootstrapKey), abac.FullAttrs()); err != nil {
-			return err
-		}
+	if err := s.EnsureAdminUser(ctx, bootstrapUser, bootstrapPass, "Bootstrap", abac.FullAttrs()); err != nil {
+		return err
 	}
-	if supportKey != "" {
-		if _, err := s.UpsertAdminByName(ctx, "support", abac.HashAPIKey(supportKey), abac.SupportAttrs()); err != nil {
-			return err
-		}
+	if err := s.EnsureAdminUser(ctx, supportUser, supportPass, "Support", abac.SupportAttrs()); err != nil {
+		return err
 	}
-	if financeKey != "" {
-		if _, err := s.UpsertAdminByName(ctx, "finance", abac.HashAPIKey(financeKey), abac.FinanceAttrs(10_000_000)); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.EnsureAdminUser(ctx, financeUser, financePass, "Finance", abac.FinanceAttrs(10_000_000))
 }
