@@ -59,6 +59,11 @@ curl -s localhost:8080/v1/admin/wallets/credit \
 
 Debit: `POST /v1/admin/wallets/debit` (409 if balance would go negative). Lock/unlock: `POST /v1/admin/users/{id}/lock` and `/unlock`.
 
+Admin OpenAPI (no key required for the docs themselves; Try it out still needs `X-Admin-Key`):
+
+- Swagger UI: [http://localhost:8080/v1/admin/docs](http://localhost:8080/v1/admin/docs)
+- Spec: `GET /v1/admin/openapi.yaml`
+
 ### Games
 
 Open rooms (seeded): `taixiu:lobby`, `baccarat:lobby`, `xocdia:lobby`.
@@ -113,7 +118,7 @@ Round timings: tài xỉu 30s+5s, baccarat 25s+8s, xóc đĩa 30s+5s (room `conf
 ```
 cmd/api            process entry
 cmd/initdata       local initData helper
-internal/http      public + admin chi routes (package httpapi)
+internal/http      public + admin chi routes (package httpapi), OpenAPI + Swagger UI
 internal/ws        WebSocket hub
 internal/auth      Telegram HMAC, JWT
 internal/wallet    credit/debit/hold/win/refund

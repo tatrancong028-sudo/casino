@@ -27,6 +27,10 @@ type Server struct {
 }
 
 func (s *Server) Handler() http.Handler {
+	return s.router()
+}
+
+func (s *Server) router() chi.Router {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
@@ -65,15 +69,19 @@ func (s *Server) Handler() http.Handler {
 		})
 
 		r.Route("/admin", func(r chi.Router) {
-			r.Use(adminAuth(s.Cfg.AdminAPIKey))
-			r.Post("/wallets/credit", s.adminCredit)
-			r.Post("/wallets/debit", s.adminDebit)
-			r.Get("/users/{id}", s.adminGetUser)
-			r.Get("/users", s.adminFindUser)
-			r.Post("/users/{id}/lock", s.adminLock)
-			r.Post("/users/{id}/unlock", s.adminUnlock)
-			r.Get("/users/{id}/ledger", s.adminUserLedger)
-			r.Get("/rounds/{id}", s.adminGetRound)
+			r.Get("/docs", s.adminDocs)
+			r.Get("/openapi.yaml", s.adminOpenAPI)
+			r.Group(func(r chi.Router) {
+				r.Use(adminAuth(s.Cfg.AdminAPIKey))
+				r.Post("/wallets/credit", s.adminCredit)
+				r.Post("/wallets/debit", s.adminDebit)
+				r.Get("/users/{id}", s.adminGetUser)
+				r.Get("/users", s.adminFindUser)
+				r.Post("/users/{id}/lock", s.adminLock)
+				r.Post("/users/{id}/unlock", s.adminUnlock)
+				r.Get("/users/{id}/ledger", s.adminUserLedger)
+				r.Get("/rounds/{id}", s.adminGetRound)
+			})
 		})
 	})
 	return r

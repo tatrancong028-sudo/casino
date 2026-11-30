@@ -11,15 +11,15 @@ import (
 )
 
 type Round struct {
-	ID              uuid.UUID
-	RoomID          string
-	Game            string
-	Seq             int64
-	Phase           string
-	Result          json.RawMessage
-	BettingClosesAt time.Time
-	CreatedAt       time.Time
-	SettledAt       *time.Time
+	ID              uuid.UUID       `json:"id"`
+	RoomID          string          `json:"room_id"`
+	Game            string          `json:"game"`
+	Seq             int64           `json:"seq"`
+	Phase           string          `json:"phase"`
+	Result          json.RawMessage `json:"result"`
+	BettingClosesAt time.Time       `json:"betting_closes_at"`
+	CreatedAt       time.Time       `json:"created_at"`
+	SettledAt       *time.Time      `json:"settled_at,omitempty"`
 }
 
 func scanRound(row pgx.Row) (Round, error) {
