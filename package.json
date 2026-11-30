@@ -1,0 +1,14 @@
+{
+  "name": "casino",
+  "private": true,
+  "workspaces": [
+    "admin",
+    "web",
+    "miniapp"
+  ],
+  "scripts": {
+    "dev:admin": "npm run dev -w admin",
+    "dev:web": "npm run dev -w web",
+    "dev:miniapp": "npm run dev -w miniapp"
+  }
+}

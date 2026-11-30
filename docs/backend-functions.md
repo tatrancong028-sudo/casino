@@ -1,6 +1,6 @@
 # Function backend cần có (giai đoạn 1)
 
-Nguồn sự thật: thiết kế backend đã chốt (review 2026-11-30). Tài liệu này liệt kê **function nghiệp vụ** backend phải có — không phải mọi hàm Go nội bộ.
+Nguồn sự thật: thiết kế backend đã chốt (review 2026-11-30). Tài liệu này liệt kê **function nghiệp vụ** backend phải có — không phải mọi hàm Go nội bộ. Code Go nằm trong `backend/`.
 
 Một binary Go. Client (React + PixiJS Mini App) chỉ gửi ý định; server chốt RNG, payout, sổ cái. **Không** nạp/rút. Đơn vị tiền: `BIGINT`, 1 = 1 đồng hiển thị.
 
