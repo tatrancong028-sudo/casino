@@ -16,6 +16,23 @@ export function setToken(token: string): void {
   }
 }
 
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export class AuthError extends ApiError {
+  constructor() {
+    super(401, "unauthorized", "session expired");
+  }
+}
+
 export async function adminFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   const token = getToken();
@@ -28,6 +45,19 @@ export async function adminFetch(path: string, init: RequestInit = {}): Promise<
   return fetch(`${apiURL()}${path}`, { ...init, headers, credentials: "include" });
 }
 
+export async function adminJSON<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await adminFetch(path, init);
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    setToken("");
+    throw new AuthError();
+  }
+  if (!res.ok) {
+    throw new ApiError(res.status, body.error?.code ?? "error", body.error?.message ?? res.statusText);
+  }
+  return body as T;
+}
+
 export async function login(username: string, password: string): Promise<{ token: string; admin: Principal }> {
   const res = await fetch(`${apiURL()}/v1/admin/auth/login`, {
     method: "POST",
@@ -35,9 +65,9 @@ export async function login(username: string, password: string): Promise<{ token
     credentials: "include",
     body: JSON.stringify({ username, password }),
   });
-  const body = await res.json();
+  const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(body.error?.message ?? "login failed");
+    throw new ApiError(res.status, body.error?.code ?? "error", body.error?.message ?? "login failed");
   }
   setToken(body.token);
   return body;
@@ -54,4 +84,58 @@ export type Principal = {
   display_name: string;
   status: string;
   attrs: Record<string, unknown>;
+};
+
+export type Player = {
+  id: string;
+  telegram_user_id: number;
+  display_name: string;
+  status: string;
+  balance: number;
+  created_at?: string;
+};
+
+export type LedgerEntry = {
+  id: string;
+  user_id: string;
+  delta: number;
+  balance_after: number;
+  type: string;
+  ref_type: string;
+  ref_id: string;
+  request_id: string;
+  note: string;
+  created_at: string;
+};
+
+export type Round = {
+  id: string;
+  room_id: string;
+  game: string;
+  seq: number;
+  phase: string;
+  result?: unknown;
+  betting_closes_at: string;
+  created_at: string;
+  settled_at?: string | null;
+};
+
+export type Bet = {
+  id: string;
+  round_id: string;
+  user_id: string;
+  client_bet_id: string;
+  market: string;
+  stake: number;
+  status: string;
+  payout: number;
+  created_at: string;
+};
+
+export type Policy = {
+  id: string;
+  name: string;
+  action: string;
+  effect: string;
+  when?: unknown;
 };

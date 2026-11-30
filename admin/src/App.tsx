@@ -1,37 +1,70 @@
-import { FormEvent, useEffect, useState } from "react";
-import { Principal, adminFetch, apiURL, login, logout } from "./api";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { AuthError, Principal, adminJSON, apiURL, login, logout } from "./api";
+import { Action, can } from "./can";
+import { MePage } from "./pages/MePage";
+import { RoundsPage } from "./pages/RoundsPage";
+import { UsersPage } from "./pages/UsersPage";
 
-type User = {
-  id: string;
-  telegram_user_id: number;
-  display_name: string;
-  status: string;
-  balance: number;
-};
+type Page = "users" | "rounds" | "me";
+
+function pageFromHash(): Page {
+  const raw = (window.location.hash || "").replace(/^#\/?/, "");
+  if (raw === "rounds" || raw === "me" || raw === "users") {
+    return raw;
+  }
+  return "users";
+}
 
 export function App() {
   const [username, setUsername] = useState("bootstrap");
   const [password, setPassword] = useState("");
   const [me, setMe] = useState<Principal | null>(null);
-  const [telegramId, setTelegramId] = useState("");
-  const [user, setUser] = useState<User | null>(null);
-  const [amount, setAmount] = useState("100000");
-  const [note, setNote] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
+  const [page, setPage] = useState<Page>(pageFromHash);
   const [error, setError] = useState<string | null>(null);
+  const [booting, setBooting] = useState(true);
+
+  const onAuthLost = useCallback(() => {
+    setMe(null);
+    setError("Session expired. Sign in again.");
+  }, []);
 
   async function loadMe() {
-    const res = await adminFetch("/v1/admin/me");
-    if (!res.ok) {
+    try {
+      const body = await adminJSON<Principal>("/v1/admin/me");
+      setMe(body);
+    } catch (err) {
       setMe(null);
-      return;
+      if (!(err instanceof AuthError)) {
+        // Cookie/token missing is expected on first paint.
+      }
+    } finally {
+      setBooting(false);
     }
-    setMe(await res.json());
   }
 
   useEffect(() => {
     void loadMe();
   }, []);
+
+  useEffect(() => {
+    const onHash = () => setPage(pageFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  const links = useMemo(() => {
+    const items: { id: Page; label: string; show: boolean }[] = [
+      { id: "users", label: "Players", show: can(me, Action.UserRead) },
+      { id: "rounds", label: "Rounds", show: can(me, Action.RoundRead) },
+      { id: "me", label: "Account", show: can(me, Action.AdminRead) },
+    ];
+    return items.filter((x) => x.show);
+  }, [me]);
+
+  function go(id: Page) {
+    window.location.hash = `/${id}`;
+    setPage(id);
+  }
 
   async function onLogin(e: FormEvent) {
     e.preventDefault();
@@ -39,7 +72,9 @@ export function App() {
     try {
       const body = await login(username, password);
       setMe(body.admin);
-      setMessage("Signed in.");
+      setPassword("");
+      const home = can(body.admin, Action.UserRead) ? "users" : "me";
+      go(home);
     } catch (err) {
       setMe(null);
       setError(err instanceof Error ? err.message : "login failed");
@@ -49,122 +84,88 @@ export function App() {
   async function onLogout() {
     await logout();
     setMe(null);
-    setUser(null);
-    setMessage("Signed out.");
+    setError(null);
   }
 
-  async function lookup(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setMessage(null);
-    const res = await adminFetch(`/v1/admin/users?telegram_user_id=${encodeURIComponent(telegramId)}`);
-    const body = await res.json();
-    if (!res.ok) {
-      setUser(null);
-      setError(body.error?.message ?? res.statusText);
-      return;
-    }
-    setUser(body);
-  }
-
-  async function money(kind: "credit" | "debit") {
-    if (!user) {
-      return;
-    }
-    setError(null);
-    const res = await adminFetch(`/v1/admin/wallets/${kind}`, {
-      method: "POST",
-      body: JSON.stringify({
-        user_id: user.id,
-        amount: Number(amount),
-        request_id: crypto.randomUUID(),
-        note,
-      }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      setError(body.error?.message ?? res.statusText);
-      return;
-    }
-    setMessage(`${kind} ok. balance_after=${body.ledger?.balance_after}`);
-    const fresh = await adminFetch(`/v1/admin/users/${user.id}`);
-    if (fresh.ok) {
-      setUser(await fresh.json());
-    }
+  if (booting) {
+    return (
+      <main>
+        <p className="muted">Loading session…</p>
+      </main>
+    );
   }
 
   return (
-    <main>
-      <h1>Admin</h1>
-      <p className="muted">
-        Browser panel. Staff table <code>admins</code> (not Telegram <code>users</code>). API via{" "}
-        {apiURL() || "same origin"} · <a href={`${apiURL()}/v1/admin/docs`}>docs</a>
-      </p>
+    <div className="app">
+      <header className="top">
+        <div>
+          <h1>Admin</h1>
+          <p className="muted">
+            Operations panel · <a href={`${apiURL()}/v1/admin/docs`}>API docs</a>
+          </p>
+        </div>
+        {me && (
+          <div className="who">
+            <div>
+              <strong>{me.display_name || me.username}</strong>
+              <div className="muted">
+                {String(me.attrs.department ?? "—")} · {String(me.attrs.clearance ?? "—")}
+              </div>
+            </div>
+            <button type="button" className="secondary" onClick={onLogout}>
+              Sign out
+            </button>
+          </div>
+        )}
+      </header>
 
       {!me ? (
-        <form onSubmit={onLogin} className="card">
-          <label>
-            Username
-            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
-          </label>
-          <label>
-            Password
-            <input
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              type="password"
-              autoComplete="current-password"
-            />
-          </label>
-          <button type="submit">Sign in</button>
-        </form>
+        <main>
+          <form onSubmit={onLogin} className="card">
+            <h2>Sign in</h2>
+            <p className="muted">Staff table <code>admins</code>, not Telegram players.</p>
+            <label>
+              Username
+              <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
+            </label>
+            <label>
+              Password
+              <input
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                type="password"
+                autoComplete="current-password"
+              />
+            </label>
+            <button type="submit">Sign in</button>
+          </form>
+          {error && <p className="err">{error}</p>}
+        </main>
       ) : (
         <>
-          <p className="ok">
-            {me.display_name || me.username} · {String(me.attrs.department ?? "")} · clearance{" "}
-            {String(me.attrs.clearance ?? "")} · max {String(me.attrs.max_amount ?? "")}
-          </p>
-          <button type="button" className="secondary" onClick={onLogout}>
-            Sign out
-          </button>
-
-          <form onSubmit={lookup} className="card">
-            <label>
-              Telegram user id
-              <input value={telegramId} onChange={(e) => setTelegramId(e.target.value)} inputMode="numeric" />
-            </label>
-            <button type="submit">Lookup</button>
-          </form>
-
-          {user && (
-            <section className="card">
-              <h2>{user.display_name}</h2>
-              <p>
-                {user.id} · tg {user.telegram_user_id} · {user.status} · balance {user.balance}
-              </p>
-              <label>
-                Amount (đồng)
-                <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" />
-              </label>
-              <label>
-                Note
-                <input value={note} onChange={(e) => setNote(e.target.value)} />
-              </label>
-              <div className="row">
-                <button type="button" onClick={() => money("credit")}>
-                  Credit
-                </button>
-                <button type="button" className="secondary" onClick={() => money("debit")}>
-                  Debit
-                </button>
-              </div>
-            </section>
-          )}
+          <nav className="nav">
+            {links.map((l) => (
+              <a
+                key={l.id}
+                href={`#/${l.id}`}
+                className={page === l.id ? "active" : ""}
+                onClick={(e) => {
+                  e.preventDefault();
+                  go(l.id);
+                }}
+              >
+                {l.label}
+              </a>
+            ))}
+          </nav>
+          <main>
+            {page === "users" && <UsersPage me={me} onAuthLost={onAuthLost} />}
+            {page === "rounds" && <RoundsPage me={me} onAuthLost={onAuthLost} />}
+            {page === "me" && <MePage me={me} onAuthLost={onAuthLost} />}
+            {error && <p className="err">{error}</p>}
+          </main>
         </>
       )}
-
-      {message && <p className="ok">{message}</p>}
-      {error && <p className="err">{error}</p>}
-    </main>
+    </div>
   );
 }
