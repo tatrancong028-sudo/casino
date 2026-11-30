@@ -1,13 +1,25 @@
-.PHONY: test run tidy initdata
+.PHONY: test run initdata tidy admin web miniapp up
 
 test:
-	go test ./...
+	$(MAKE) -C backend test
 
 run:
-	go run ./cmd/api
-
-tidy:
-	go mod tidy
+	$(MAKE) -C backend run
 
 initdata:
-	go run ./cmd/initdata
+	$(MAKE) -C backend initdata
+
+tidy:
+	$(MAKE) -C backend tidy
+
+up:
+	docker compose up -d postgres redis
+
+admin:
+	npm run dev -w admin
+
+web:
+	npm run dev -w web
+
+miniapp:
+	npm run dev -w miniapp
