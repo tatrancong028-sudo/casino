@@ -118,9 +118,14 @@ Round timings: tài xỉu 30s+5s, baccarat 25s+8s, xóc đĩa 30s+5s (room `conf
 | `JWT_SECRET` | `dev-jwt-secret-change-me` | HS256, 12h TTL |
 | `CORS_ORIGIN` | `*` | Mini App origin in production |
 
+## Docs
+
+- [Function backend cần có](docs/backend-functions.md) — inventory of public HTTP, admin HTTP, WebSocket, wallet, room loop, and game-module functions for phase 1.
+
 ## Layout
 
 ```
+docs               function inventory + design notes
 cmd/api            process entry
 cmd/initdata       local initData helper
 internal/http      public + admin chi routes (package httpapi), OpenAPI + Swagger UI (`/v1/docs`, `/v1/admin/docs`)
