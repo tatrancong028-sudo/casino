@@ -56,6 +56,8 @@ func (s *Server) router() chi.Router {
 	})
 
 	r.Route("/v1", func(r chi.Router) {
+		r.Get("/docs", s.publicDocs)
+		r.Get("/openapi.yaml", s.publicOpenAPI)
 		r.Post("/auth/telegram", s.postTelegramAuth)
 		r.Get("/ws", s.WS.ServeHTTP)
 

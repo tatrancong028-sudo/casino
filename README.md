@@ -46,6 +46,11 @@ curl -s localhost:8080/v1/auth/telegram \
 
 Response: `{ "token", "user" }`. Send `Authorization: Bearer <token>` on HTTP. WebSocket: `GET /v1/ws?token=<JWT>`.
 
+Public OpenAPI (no JWT for the docs page; Try it out uses Bearer):
+
+- Swagger UI: [http://localhost:8080/v1/docs](http://localhost:8080/v1/docs)
+- Spec: `GET /v1/openapi.yaml`
+
 ### Admin wallet
 
 Amounts are integer đồng (`BIGINT`, 1 = 1 displayed unit). `request_id` is a UUID; repeats return the original ledger row.
@@ -118,7 +123,7 @@ Round timings: tài xỉu 30s+5s, baccarat 25s+8s, xóc đĩa 30s+5s (room `conf
 ```
 cmd/api            process entry
 cmd/initdata       local initData helper
-internal/http      public + admin chi routes (package httpapi), OpenAPI + Swagger UI
+internal/http      public + admin chi routes (package httpapi), OpenAPI + Swagger UI (`/v1/docs`, `/v1/admin/docs`)
 internal/ws        WebSocket hub
 internal/auth      Telegram HMAC, JWT
 internal/wallet    credit/debit/hold/win/refund

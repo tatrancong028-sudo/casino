@@ -25,12 +25,8 @@ func testRouter() chi.Router {
 	return s.router()
 }
 
-func TestAdminOpenAPICoversChiRoutes(t *testing.T) {
-	spec := openAPIAdminPaths()
-	if len(spec) == 0 {
-		t.Fatal("openapi.yaml parsed zero paths")
-	}
-
+func chiRoutes(t *testing.T, include func(method, route string) bool) map[string]map[string]struct{} {
+	t.Helper()
 	got := map[string]map[string]struct{}{}
 	err := chi.Walk(testRouter(), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		method = strings.ToLower(method)
@@ -38,7 +34,7 @@ func TestAdminOpenAPICoversChiRoutes(t *testing.T) {
 			return nil
 		}
 		route = strings.TrimSuffix(route, "/")
-		if !strings.HasPrefix(route, "/v1/admin") {
+		if !include(method, route) {
 			return nil
 		}
 		if got[route] == nil {
@@ -50,65 +46,94 @@ func TestAdminOpenAPICoversChiRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) == 0 {
-		t.Fatal("chi registered zero /v1/admin routes")
-	}
+	return got
+}
 
+func assertSpecMatchesChi(t *testing.T, spec map[string]map[string]struct{}, got map[string]map[string]struct{}) {
+	t.Helper()
+	if len(spec) == 0 {
+		t.Fatal("spec parsed zero paths")
+	}
+	if len(got) == 0 {
+		t.Fatal("chi registered zero matching routes")
+	}
 	for path, methods := range got {
 		specMethods, ok := spec[path]
 		if !ok {
-			t.Errorf("chi route %s missing from openapi.yaml", path)
+			t.Errorf("chi route %s missing from OpenAPI", path)
 			continue
 		}
 		for m := range methods {
 			if _, ok := specMethods[m]; !ok {
-				t.Errorf("chi %s %s missing from openapi.yaml", m, path)
+				t.Errorf("chi %s %s missing from OpenAPI", m, path)
 			}
 		}
 	}
 	for path, methods := range spec {
 		chiMethods, ok := got[path]
 		if !ok {
-			t.Errorf("openapi.yaml path %s has no chi route", path)
+			t.Errorf("OpenAPI path %s has no chi route", path)
 			continue
 		}
 		for m := range methods {
 			if _, ok := chiMethods[m]; !ok {
-				t.Errorf("openapi.yaml %s %s has no chi route", m, path)
+				t.Errorf("OpenAPI %s %s has no chi route", m, path)
 			}
 		}
 	}
 }
 
-func TestAdminDocsServedWithoutKey(t *testing.T) {
+func TestAdminOpenAPICoversChiRoutes(t *testing.T) {
+	assertSpecMatchesChi(t, openAPIPaths(adminOpenAPISpec), chiRoutes(t, func(_, route string) bool {
+		return strings.HasPrefix(route, "/v1/admin")
+	}))
+}
+
+func TestPublicOpenAPICoversChiRoutes(t *testing.T) {
+	assertSpecMatchesChi(t, openAPIPaths(publicOpenAPISpec), chiRoutes(t, func(_, route string) bool {
+		if route == "/healthz" {
+			return true
+		}
+		return strings.HasPrefix(route, "/v1") && !strings.HasPrefix(route, "/v1/admin")
+	}))
+}
+
+func TestDocsServedWithoutAuth(t *testing.T) {
 	h := testRouter()
 
-	req := httptest.NewRequest(http.MethodGet, "/v1/admin/docs", nil)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("docs status %d body %s", rec.Code, rec.Body.String())
+	cases := []struct {
+		path   string
+		needle string
+	}{
+		{"/v1/docs", "swagger-ui"},
+		{"/v1/openapi.yaml", "/v1/auth/telegram"},
+		{"/v1/admin/docs", "swagger-ui"},
+		{"/v1/admin/openapi.yaml", "/v1/admin/wallets/credit"},
 	}
-	body, _ := io.ReadAll(rec.Body)
-	if !strings.Contains(string(body), "swagger-ui") {
-		t.Fatal("docs HTML missing swagger-ui")
+	for _, tc := range cases {
+		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status %d body %s", tc.path, rec.Code, rec.Body.String())
+		}
+		body, _ := io.ReadAll(rec.Body)
+		if !strings.Contains(string(body), tc.needle) {
+			t.Fatalf("%s missing %q", tc.path, tc.needle)
+		}
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "/v1/admin/openapi.yaml", nil)
-	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/v1/me", nil)
+	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("spec status %d", rec.Code)
-	}
-	spec := rec.Body.String()
-	if !strings.Contains(spec, "/v1/admin/wallets/credit") {
-		t.Fatal("spec missing credit path")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("/v1/me without token status %d", rec.Code)
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/v1/admin/users/11111111-1111-1111-1111-111111111111", nil)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("lookup without key status %d", rec.Code)
+		t.Fatalf("admin lookup without key status %d", rec.Code)
 	}
 }
