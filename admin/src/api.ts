@@ -29,7 +29,7 @@ export class ApiError extends Error {
 
 export class AuthError extends ApiError {
   constructor() {
-    super(401, "unauthorized", "session expired");
+    super(401, "unauthorized", "phiên hết hạn");
   }
 }
 
@@ -67,7 +67,7 @@ export async function login(username: string, password: string): Promise<{ token
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new ApiError(res.status, body.error?.code ?? "error", body.error?.message ?? "login failed");
+    throw new ApiError(res.status, body.error?.code ?? "error", body.error?.message ?? "đăng nhập thất bại");
   }
   setToken(body.token);
   return body;

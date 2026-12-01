@@ -37,7 +37,7 @@ export function AuditPage({ me, onAuthLost }: Props) {
         onAuthLost();
         return;
       }
-      setError(err instanceof Error ? err.message : "audit failed");
+      setError(err instanceof Error ? err.message : "tải nhật ký thất bại");
     } finally {
       setBusy(false);
     }
@@ -59,45 +59,45 @@ export function AuditPage({ me, onAuthLost }: Props) {
   if (!can(me, Action.AuditRead)) {
     return (
       <section className="card">
-        <h2>Audit</h2>
-        <p className="err">ABAC: no permit for audit.read</p>
+        <h2>Nhật ký</h2>
+        <p className="err">ABAC: không có quyền audit.read</p>
       </section>
     );
   }
 
   return (
     <section>
-      <h2>Audit</h2>
+      <h2>Nhật ký</h2>
       <form onSubmit={onFilter} className="card">
         <label>
-          Action filter
+          Lọc action
           <input
             value={action}
             onChange={(e) => setAction(e.target.value)}
-            placeholder="e.g. wallet.credit"
+            placeholder="vd. wallet.credit"
             autoComplete="off"
           />
         </label>
         <button type="submit" disabled={busy}>
-          Refresh
+          Làm mới
         </button>
       </form>
 
       <div className="card">
         {items.length === 0 ? (
-          <p className="muted">No audit rows.</p>
+          <p className="muted">Không có dòng nhật ký.</p>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>When</th>
+                  <th>Thời điểm</th>
                   <th>Admin</th>
                   <th>Action</th>
                   <th>Effect</th>
                   <th>Policy</th>
                   <th>Resource</th>
-                  <th>Reason</th>
+                  <th>Lý do</th>
                 </tr>
               </thead>
               <tbody>
@@ -126,7 +126,7 @@ export function AuditPage({ me, onAuthLost }: Props) {
         )}
         {nextCursor && (
           <button type="button" className="secondary" disabled={busy} onClick={() => void load(nextCursor)}>
-            Load more
+            Tải thêm
           </button>
         )}
       </div>

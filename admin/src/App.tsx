@@ -59,7 +59,7 @@ export function App() {
 
   const onAuthLost = useCallback(() => {
     setMe(null);
-    setError("Session expired. Sign in again.");
+    setError("Phiên hết hạn. Đăng nhập lại.");
   }, []);
 
   async function loadMe() {
@@ -89,11 +89,11 @@ export function App() {
   const links = useMemo(() => {
     const items: { id: Page; label: string; show: boolean }[] = [
       { id: "home", label: "Giám sát", show: can(me, Action.RoomRead) || can(me, Action.StatsRead) },
-      { id: "users", label: "Players", show: can(me, Action.UserRead) },
-      { id: "rounds", label: "Rounds", show: can(me, Action.RoundRead) },
-      { id: "staff", label: "Staff", show: can(me, Action.AdminManage) },
-      { id: "audit", label: "Audit", show: can(me, Action.AuditRead) },
-      { id: "me", label: "Account", show: can(me, Action.AdminRead) },
+      { id: "users", label: "Người chơi", show: can(me, Action.UserRead) },
+      { id: "rounds", label: "Ván", show: can(me, Action.RoundRead) },
+      { id: "staff", label: "Nhân sự", show: can(me, Action.AdminManage) },
+      { id: "audit", label: "Nhật ký", show: can(me, Action.AuditRead) },
+      { id: "me", label: "Tài khoản", show: can(me, Action.AdminRead) },
     ];
     return items.filter((x) => x.show);
   }, [me]);
@@ -119,7 +119,7 @@ export function App() {
       go({ page: home });
     } catch (err) {
       setMe(null);
-      setError(err instanceof Error ? err.message : "login failed");
+      setError(err instanceof Error ? err.message : "đăng nhập thất bại");
     }
   }
 
@@ -132,7 +132,7 @@ export function App() {
   if (booting) {
     return (
       <main>
-        <p className="muted">Loading session…</p>
+        <p className="muted">Đang tải phiên…</p>
       </main>
     );
   }
@@ -141,9 +141,9 @@ export function App() {
     <div className="app">
       <header className="top">
         <div>
-          <h1>Admin</h1>
+          <h1>Quản trị</h1>
           <p className="muted">
-            Operations panel · <a href={`${apiURL()}/v1/admin/docs`}>API docs</a>
+            Bảng điều hành · <a href={`${apiURL()}/v1/admin/docs`}>Tài liệu API</a>
           </p>
         </div>
         {me && (
@@ -155,7 +155,7 @@ export function App() {
               </div>
             </div>
             <button type="button" className="secondary" onClick={onLogout}>
-              Sign out
+              Đăng xuất
             </button>
           </div>
         )}
@@ -164,14 +164,16 @@ export function App() {
       {!me ? (
         <main>
           <form onSubmit={onLogin} className="card">
-            <h2>Sign in</h2>
-            <p className="muted">Staff table <code>admins</code>, not Telegram players.</p>
+            <h2>Đăng nhập</h2>
+            <p className="muted">
+              Bảng nhân sự <code>admins</code>, không phải người chơi Telegram.
+            </p>
             <label>
-              Username
+              Tên đăng nhập
               <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
             </label>
             <label>
-              Password
+              Mật khẩu
               <input
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -179,7 +181,7 @@ export function App() {
                 autoComplete="current-password"
               />
             </label>
-            <button type="submit">Sign in</button>
+            <button type="submit">Đăng nhập</button>
           </form>
           {error && <p className="err">{error}</p>}
         </main>
