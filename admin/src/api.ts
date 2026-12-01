@@ -106,6 +106,7 @@ export type LedgerEntry = {
   request_id: string;
   note: string;
   created_at: string;
+  round_id?: string | null;
 };
 
 export type Round = {
@@ -138,4 +139,37 @@ export type Policy = {
   action: string;
   effect: string;
   when?: unknown;
+};
+
+export type RoomLive = {
+  id: string;
+  game: string;
+  status: string;
+  phase?: string;
+  round_id?: string | null;
+  seq?: number;
+  betting_closes_at?: string | null;
+  pots?: Record<string, number>;
+  markets?: string[];
+  min_bet?: number;
+  max_bet?: number;
+};
+
+export type WalletStats = {
+  balance_sum: number;
+  admin_credit_sum: number;
+  admin_debit_sum: number;
+  held_stake_sum: number;
+};
+
+export type AuditEntry = {
+  id: string;
+  admin_id: string;
+  username: string;
+  action: string;
+  effect: string;
+  policy_name: string;
+  resource: Record<string, unknown>;
+  reason: string;
+  created_at: string;
 };

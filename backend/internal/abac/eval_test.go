@@ -88,3 +88,65 @@ func TestDefaultDenyUnknownAction(t *testing.T) {
 		t.Fatalf("unknown action must deny: %+v", d)
 	}
 }
+
+func TestSupportCanReadAudit(t *testing.T) {
+	d := Evaluate(DefaultPolicies(), Request{
+		Subject: sub("support", "standard", 0),
+		Action:  ActionAuditRead,
+	})
+	if !d.Allowed() {
+		t.Fatalf("support audit.read: %+v", d)
+	}
+}
+
+func TestSupportCannotReadStats(t *testing.T) {
+	d := Evaluate(DefaultPolicies(), Request{
+		Subject: sub("support", "standard", 0),
+		Action:  ActionStatsRead,
+	})
+	if d.Allowed() {
+		t.Fatalf("support must not stats.read: %+v", d)
+	}
+}
+
+func TestFinanceCanReadStats(t *testing.T) {
+	d := Evaluate(DefaultPolicies(), Request{
+		Subject: sub("finance", "standard", 10_000_000),
+		Action:  ActionStatsRead,
+	})
+	if !d.Allowed() {
+		t.Fatalf("finance stats.read: %+v", d)
+	}
+}
+
+func TestStandardCannotVoidRound(t *testing.T) {
+	d := Evaluate(DefaultPolicies(), Request{
+		Subject: sub("ops", "standard", 1),
+		Action:  ActionRoundVoid,
+	})
+	if d.Allowed() {
+		t.Fatalf("standard clearance must not void: %+v", d)
+	}
+}
+
+func TestFullCanVoidRound(t *testing.T) {
+	d := Evaluate(DefaultPolicies(), Request{
+		Subject: sub("ops", "full", 1_000_000_000_000),
+		Action:  ActionRoundVoid,
+	})
+	if !d.Allowed() {
+		t.Fatalf("full clearance void: %+v", d)
+	}
+}
+
+func TestAllDeptsCanReadRoom(t *testing.T) {
+	for _, dept := range []string{"ops", "finance", "support"} {
+		d := Evaluate(DefaultPolicies(), Request{
+			Subject: sub(dept, "standard", 0),
+			Action:  ActionRoomRead,
+		})
+		if !d.Allowed() {
+			t.Fatalf("%s room.read: %+v", dept, d)
+		}
+	}
+}

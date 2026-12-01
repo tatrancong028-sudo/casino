@@ -89,6 +89,37 @@ func DefaultPolicies() []Policy {
 			When:   Condition{All: []Condition{deptAll, standardPlus}},
 		},
 		{
+			ID:     mustUUID("11111111-0000-4000-8000-000000000035"),
+			Name:   "read-room",
+			Action: ActionRoomRead,
+			Effect: EffectPermit,
+			When:   Condition{All: []Condition{deptAll, standardPlus}},
+		},
+		{
+			ID:     mustUUID("11111111-0000-4000-8000-000000000036"),
+			Name:   "read-audit",
+			Action: ActionAuditRead,
+			Effect: EffectPermit,
+			When:   Condition{All: []Condition{deptAll, standardPlus}},
+		},
+		{
+			ID:     mustUUID("11111111-0000-4000-8000-000000000037"),
+			Name:   "read-stats",
+			Action: ActionStatsRead,
+			Effect: EffectPermit,
+			When: Condition{All: []Condition{
+				Condition{Attr: "subject.department", In: []any{"ops", "finance"}},
+				standardPlus,
+			}},
+		},
+		{
+			ID:     mustUUID("11111111-0000-4000-8000-000000000038"),
+			Name:   "void-round",
+			Action: ActionRoundVoid,
+			Effect: EffectPermit,
+			When:   Condition{Attr: "subject.clearance", Eq: "full"},
+		},
+		{
 			ID:     mustUUID("11111111-0000-4000-8000-000000000040"),
 			Name:   "read-admin",
 			Action: ActionAdminRead,

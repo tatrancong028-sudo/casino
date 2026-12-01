@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { AuthError, LedgerEntry, Player, Principal, adminJSON } from "../api";
 import { Action, can, denyReason, maxAmount } from "../can";
 import { formatDong, formatWhen, looksLikeUUID } from "../format";
@@ -6,16 +6,23 @@ import { formatDong, formatWhen, looksLikeUUID } from "../format";
 type Props = {
   me: Principal;
   onAuthLost: () => void;
+  initialUserId?: string;
+  onOpenRound: (roundId: string) => void;
 };
 
-export function UsersPage({ me, onAuthLost }: Props) {
+export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props) {
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [results, setResults] = useState<Player[]>([]);
+  const [listCursor, setListCursor] = useState("");
   const [player, setPlayer] = useState<Player | null>(null);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  const [ledgerFilter, setLedgerFilter] = useState("");
   const [nextCursor, setNextCursor] = useState("");
   const [hasMore, setHasMore] = useState(false);
   const [amount, setAmount] = useState("100000");
   const [note, setNote] = useState("");
+  const [lastRequestId, setLastRequestId] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +67,35 @@ export function UsersPage({ me, onAuthLost }: Props) {
     setHasMore(items.length >= 25);
   }
 
+  async function openPlayer(found: Player) {
+    setPlayer(found);
+    setMessage(null);
+    setLastRequestId("");
+    try {
+      await catchAuth(() => loadLedger(found.id));
+    } catch (err) {
+      setLedger([]);
+      setError(err instanceof Error ? err.message : "ledger failed");
+    }
+  }
+
+  async function searchList(cursor?: string) {
+    const qs = new URLSearchParams({ limit: "25" });
+    if (query.trim()) {
+      qs.set("q", query.trim());
+    }
+    if (statusFilter) {
+      qs.set("status", statusFilter);
+    }
+    if (cursor) {
+      qs.set("cursor", cursor);
+    }
+    const body = await adminJSON<{ users: Player[]; next_cursor: string }>(`/v1/admin/users?${qs.toString()}`);
+    const users = body.users ?? [];
+    setResults((prev) => (cursor ? [...prev, ...users] : users));
+    setListCursor(body.next_cursor ?? "");
+  }
+
   async function lookup(e: FormEvent) {
     e.preventDefault();
     if (!canRead) {
@@ -70,28 +106,71 @@ export function UsersPage({ me, onAuthLost }: Props) {
     setMessage(null);
     setBusy(true);
     try {
-      const path = looksLikeUUID(q)
-        ? `/v1/admin/users/${q}`
-        : `/v1/admin/users?telegram_user_id=${encodeURIComponent(q)}`;
-      const found = await catchAuth(() => adminJSON<Player>(path));
-      if (!found) {
+      if (looksLikeUUID(q)) {
+        const found = await catchAuth(() => adminJSON<Player>(`/v1/admin/users/${q}`));
+        if (!found) {
+          return;
+        }
+        setResults([]);
+        setListCursor("");
+        await openPlayer(found);
         return;
       }
-      setPlayer(found);
-      try {
-        await catchAuth(() => loadLedger(found.id));
-      } catch (err) {
-        setLedger([]);
-        setError(err instanceof Error ? err.message : "ledger failed");
+      if (/^\d+$/.test(q) && q.length >= 5) {
+        try {
+          const found = await catchAuth(() =>
+            adminJSON<Player>(`/v1/admin/users?telegram_user_id=${encodeURIComponent(q)}`),
+          );
+          if (found && "id" in found && !("users" in (found as object))) {
+            setResults([]);
+            setListCursor("");
+            await openPlayer(found);
+            return;
+          }
+        } catch {
+          // fall through to list search
+        }
       }
+      await catchAuth(() => searchList());
+      setPlayer(null);
+      setLedger([]);
     } catch (err) {
       setPlayer(null);
+      setResults([]);
       setLedger([]);
       setError(err instanceof Error ? err.message : "lookup failed");
     } finally {
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (!initialUserId || !canRead) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      setBusy(true);
+      try {
+        const found = await catchAuth(() => adminJSON<Player>(`/v1/admin/users/${initialUserId}`));
+        if (!cancelled && found) {
+          await openPlayer(found);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "lookup failed");
+        }
+      } finally {
+        if (!cancelled) {
+          setBusy(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialUserId]);
 
   async function refreshPlayer(id: string) {
     const found = await catchAuth(() => adminJSON<Player>(`/v1/admin/users/${id}`));
@@ -113,7 +192,23 @@ export function UsersPage({ me, onAuthLost }: Props) {
       setError("amount must be a positive integer (đồng)");
       return;
     }
-    if (!window.confirm(`${kind} ${formatDong(amountN)} for ${player.display_name || player.id}?`)) {
+    if (!note.trim()) {
+      setError("note is required for credit/debit");
+      return;
+    }
+    const requestId = crypto.randomUUID();
+    const ok = window.confirm(
+      [
+        `${kind.toUpperCase()}`,
+        `Player: ${player.display_name || player.id}`,
+        `Balance before: ${formatDong(player.balance)}`,
+        `Amount: ${formatDong(amountN)}`,
+        `Note: ${note.trim()}`,
+        `Ceiling: ${formatDong(maxAmount(me))}`,
+        `request_id: ${requestId}`,
+      ].join("\n"),
+    );
+    if (!ok) {
       return;
     }
     setError(null);
@@ -125,14 +220,16 @@ export function UsersPage({ me, onAuthLost }: Props) {
           body: JSON.stringify({
             user_id: player.id,
             amount: amountN,
-            request_id: crypto.randomUUID(),
-            note,
+            request_id: requestId,
+            note: note.trim(),
           }),
         }),
       );
       if (!body) {
         return;
       }
+      const rid = body.ledger?.request_id || requestId;
+      setLastRequestId(rid);
       const dup = body.duplicate ? " (duplicate request_id)" : "";
       setMessage(`${kind} ok${dup}. balance_after=${formatDong(body.ledger?.balance_after)}`);
       await refreshPlayer(player.id);
@@ -174,6 +271,28 @@ export function UsersPage({ me, onAuthLost }: Props) {
     }
   }
 
+  function copyRequestId() {
+    if (!lastRequestId) {
+      return;
+    }
+    void navigator.clipboard.writeText(lastRequestId).then(
+      () => setMessage(`Copied request_id ${lastRequestId}`),
+      () => setError("clipboard copy failed"),
+    );
+  }
+
+  const filteredLedger = ledgerFilter
+    ? ledger.filter((row) => {
+        if (ledgerFilter === "admin") {
+          return row.type.startsWith("admin_");
+        }
+        if (ledgerFilter === "bet") {
+          return row.type.startsWith("bet_");
+        }
+        return row.type === ledgerFilter;
+      })
+    : ledger;
+
   if (!canRead) {
     return (
       <section className="card">
@@ -188,18 +307,90 @@ export function UsersPage({ me, onAuthLost }: Props) {
       <h2>Players</h2>
       <form onSubmit={lookup} className="card">
         <label>
-          Telegram user id or player UUID
+          Search display name / Telegram / UUID
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="e.g. 123456789 or uuid"
+            placeholder="name contains, telegram id, or uuid"
             autoComplete="off"
           />
         </label>
-        <button type="submit" disabled={busy || !query.trim()}>
-          Lookup
+        <label>
+          Status filter (list)
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">Any</option>
+            <option value="active">active</option>
+            <option value="locked">locked</option>
+          </select>
+        </label>
+        <button type="submit" disabled={busy}>
+          Search / Lookup
         </button>
       </form>
+
+      {results.length > 0 && (
+        <div className="card">
+          <h3>Results</h3>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Telegram</th>
+                  <th>Status</th>
+                  <th>Balance</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {results.map((u) => (
+                  <tr key={u.id}>
+                    <td>{u.display_name || "—"}</td>
+                    <td>{u.telegram_user_id}</td>
+                    <td>
+                      <span className={`badge ${u.status}`}>{u.status}</span>
+                    </td>
+                    <td>{formatDong(u.balance)}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={busy}
+                        onClick={() => {
+                          void openPlayer(u);
+                        }}
+                      >
+                        Open
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {listCursor && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => {
+                void (async () => {
+                  setBusy(true);
+                  try {
+                    await catchAuth(() => searchList(listCursor));
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : "list failed");
+                  } finally {
+                    setBusy(false);
+                  }
+                })();
+              }}
+            >
+              Load more
+            </button>
+          )}
+        </div>
+      )}
 
       {player && (
         <>
@@ -249,21 +440,21 @@ export function UsersPage({ me, onAuthLost }: Props) {
             <div className="card">
               <h3>Credit / debit</h3>
               <p className="muted">
-                Amount is integer đồng. Your ABAC ceiling is {formatDong(maxAmount(me))}. Each request uses a new{" "}
-                <code>request_id</code>.
+                Balance before: <strong className="balance">{formatDong(player.balance)}</strong>. Ceiling{" "}
+                {formatDong(maxAmount(me))}. Note required. Each request uses a new <code>request_id</code>.
               </p>
               <label>
                 Amount (đồng)
                 <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" />
               </label>
               <label>
-                Note
-                <input value={note} onChange={(e) => setNote(e.target.value)} />
+                Note (required)
+                <input value={note} onChange={(e) => setNote(e.target.value)} required />
               </label>
               <div className="row">
                 <button
                   type="button"
-                  disabled={busy || !canCredit}
+                  disabled={busy || !canCredit || !note.trim()}
                   title={!canCredit ? denyReason(me, Action.WalletCredit, { amount: amountN }) : ""}
                   onClick={() => money("credit")}
                 >
@@ -272,13 +463,23 @@ export function UsersPage({ me, onAuthLost }: Props) {
                 <button
                   type="button"
                   className="secondary"
-                  disabled={busy || !canDebit}
+                  disabled={busy || !canDebit || !note.trim()}
                   title={!canDebit ? denyReason(me, Action.WalletDebit, { amount: amountN }) : ""}
                   onClick={() => money("debit")}
                 >
                   Debit
                 </button>
+                {lastRequestId && (
+                  <button type="button" className="secondary" onClick={copyRequestId}>
+                    Copy request_id
+                  </button>
+                )}
               </div>
+              {lastRequestId && (
+                <p className="muted">
+                  Last request_id: <code>{lastRequestId}</code>
+                </p>
+              )}
             </div>
           ) : (
             <p className="muted">Wallet credit/debit hidden — ABAC does not permit wallet.credit or wallet.debit.</p>
@@ -287,7 +488,17 @@ export function UsersPage({ me, onAuthLost }: Props) {
           {canLedger ? (
             <div className="card">
               <h3>Ledger</h3>
-              {ledger.length === 0 ? (
+              <label>
+                Client filter
+                <select value={ledgerFilter} onChange={(e) => setLedgerFilter(e.target.value)}>
+                  <option value="">All loaded</option>
+                  <option value="admin">admin_*</option>
+                  <option value="bet">bet_*</option>
+                  <option value="admin_credit">admin_credit</option>
+                  <option value="admin_debit">admin_debit</option>
+                </select>
+              </label>
+              {filteredLedger.length === 0 ? (
                 <p className="muted">No ledger rows.</p>
               ) : (
                 <div className="table-wrap">
@@ -298,11 +509,12 @@ export function UsersPage({ me, onAuthLost }: Props) {
                         <th>Type</th>
                         <th>Delta</th>
                         <th>Balance after</th>
+                        <th>Ref / request</th>
                         <th>Note</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {ledger.map((row) => (
+                      {filteredLedger.map((row) => (
                         <tr key={row.id}>
                           <td>{formatWhen(row.created_at)}</td>
                           <td>
@@ -310,6 +522,17 @@ export function UsersPage({ me, onAuthLost }: Props) {
                           </td>
                           <td className={row.delta < 0 ? "neg" : "pos"}>{formatDong(row.delta)}</td>
                           <td>{formatDong(row.balance_after)}</td>
+                          <td>
+                            {row.type.startsWith("bet_") && row.round_id ? (
+                              <button type="button" className="linkish" onClick={() => onOpenRound(row.round_id!)}>
+                                round {row.round_id.slice(0, 8)}…
+                              </button>
+                            ) : row.type.startsWith("admin_") ? (
+                              <code title={row.request_id}>{row.request_id?.slice(0, 8)}…</code>
+                            ) : (
+                              <code title={row.ref_id}>{row.ref_id?.slice(0, 8) || "—"}</code>
+                            )}
+                          </td>
                           <td>{row.note || "—"}</td>
                         </tr>
                       ))}

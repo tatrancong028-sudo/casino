@@ -98,6 +98,40 @@ func (s *Store) ListRounds(ctx context.Context, roomID string, limit int) ([]Rou
 	return out, rows.Err()
 }
 
+// ListRoundsAllPhases lists recent rounds for a room in any phase (admin).
+func (s *Store) ListRoundsAllPhases(ctx context.Context, roomID string, limit int) ([]Round, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	rows, err := s.Pool.Query(ctx, `
+		SELECT id, room_id, game, seq, phase, result, betting_closes_at, created_at, settled_at
+		FROM rounds WHERE room_id = $1
+		ORDER BY seq DESC
+		LIMIT $2
+	`, roomID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Round
+	for rows.Next() {
+		r, err := scanRound(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) MarkRoundVoided(ctx context.Context, tx pgx.Tx, id uuid.UUID, result json.RawMessage) (Round, error) {
+	return scanRound(tx.QueryRow(ctx, `
+		UPDATE rounds SET phase = 'voided', result = $2, settled_at = now()
+		WHERE id = $1 AND phase IN ('betting', 'locked')
+		RETURNING id, room_id, game, seq, phase, result, betting_closes_at, created_at, settled_at
+	`, id, result))
+}
+
 func (s *Store) LockRound(ctx context.Context, tx pgx.Tx, id uuid.UUID, result json.RawMessage) (Round, error) {
 	return scanRound(tx.QueryRow(ctx, `
 		UPDATE rounds SET phase = 'locked', result = $2

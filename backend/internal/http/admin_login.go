@@ -54,10 +54,14 @@ func (s *Server) adminCreateAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Username    string         `json:"username"`
-		Password    string         `json:"password"`
-		DisplayName string         `json:"display_name"`
-		Attrs       map[string]any `json:"attrs"`
+		Username    string `json:"username"`
+		Password    string `json:"password"`
+		DisplayName string `json:"display_name"`
+		Department  string `json:"department"`
+		Clearance   string `json:"clearance"`
+		MaxAmount   *int64 `json:"max_amount"`
+		// Legacy free-form attrs still accepted if department/clearance omitted.
+		Attrs map[string]any `json:"attrs"`
 	}
 	if err := decodeJSON(r, &body); err != nil || body.Username == "" {
 		writeError(w, http.StatusBadRequest, "invalid_body", "username and password required")
@@ -68,15 +72,23 @@ func (s *Server) adminCreateAdmin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_password", err.Error())
 		return
 	}
-	if body.Attrs == nil {
-		body.Attrs = map[string]any{}
+	attrs := body.Attrs
+	if body.Department != "" || body.Clearance != "" || body.MaxAmount != nil {
+		attrs, err = normalizeStaffAttrs(body.Department, body.Clearance, body.MaxAmount)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_body", err.Error())
+			return
+		}
+	}
+	if attrs == nil {
+		attrs = map[string]any{}
 	}
 	admin, err := s.Store.InsertAdmin(r.Context(), store.Admin{
 		Username:     body.Username,
 		PasswordHash: hash,
 		DisplayName:  body.DisplayName,
 		Status:       "active",
-		Attrs:        body.Attrs,
+		Attrs:        attrs,
 	})
 	if err != nil {
 		writeErr(w, err)

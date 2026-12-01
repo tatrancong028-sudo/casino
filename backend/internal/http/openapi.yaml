@@ -24,9 +24,15 @@ tags:
   - name: wallets
     description: Admin credit and debit
   - name: users
-    description: Lookup, lock, unlock, ledger
+    description: Lookup, search, lock, unlock, ledger
+  - name: rooms
+    description: Room monitoring and round lists
   - name: rounds
-    description: Round inspection
+    description: Round inspection and void
+  - name: reports
+    description: Float-chip and stats
+  - name: audit
+    description: Admin audit log
   - name: abac
     description: Admin identity, policies, and principals
   - name: auth
@@ -197,7 +203,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [username, password]
+              required: [username, password, department, clearance, max_amount]
               properties:
                 username:
                   type: string
@@ -207,18 +213,27 @@ paths:
                   minLength: 8
                 display_name:
                   type: string
+                department:
+                  type: string
+                  enum: [ops, finance, support]
+                clearance:
+                  type: string
+                  enum: [standard, full]
+                max_amount:
+                  type: integer
+                  format: int64
+                  minimum: 0
                 attrs:
                   type: object
                   additionalProperties: true
-                  description: ABAC attributes, e.g. department, clearance, max_amount
+                  description: Legacy free-form attrs; prefer department/clearance/max_amount enums
             example:
               username: night-shift
               password: change-me-now
               display_name: Night shift
-              attrs:
-                department: support
-                clearance: standard
-                max_amount: 0
+              department: support
+              clearance: standard
+              max_amount: 0
       responses:
         "200":
           description: Created principal (no password)
@@ -326,23 +341,63 @@ paths:
   /v1/admin/users:
     get:
       tags: [users]
-      summary: Find user by Telegram id
+      summary: Find user by Telegram id or list/search users
+      description: |
+        If `telegram_user_id` is set, returns a single user (legacy lookup).
+        Otherwise lists users newest-first. `q` matches `display_name` (contains, case-insensitive)
+        or Telegram id substring. Optional `status` filter (`active`/`locked`).
       operationId: adminFindUser
       parameters:
         - name: telegram_user_id
           in: query
-          required: true
+          required: false
           schema:
             type: integer
             format: int64
-          description: Telegram user id from Mini App initData
+          description: Exact Telegram user id lookup (returns a single User)
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Search display_name or telegram id substring
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [active, locked]
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
       responses:
         "200":
-          description: User and balance
+          description: Single user (telegram lookup) or list page
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/User"
+                oneOf:
+                  - $ref: "#/components/schemas/User"
+                  - type: object
+                    required: [users, next_cursor]
+                    properties:
+                      users:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/User"
+                      next_cursor:
+                        type: string
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -351,6 +406,239 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/stats/wallets:
+    get:
+      tags: [reports]
+      summary: Float-chip wallet stats
+      description: |
+        ABAC `stats.read` (ops/finance + standard/full; full clearance via `*`).
+        Returns SUM(wallets.balance), total admin_credit, total admin_debit, and held stake.
+      operationId: adminWalletStats
+      responses:
+        "200":
+          description: Float chip card numbers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [balance_sum, admin_credit_sum, admin_debit_sum, held_stake_sum]
+                properties:
+                  balance_sum:
+                    type: integer
+                    format: int64
+                  admin_credit_sum:
+                    type: integer
+                    format: int64
+                  admin_debit_sum:
+                    type: integer
+                    format: int64
+                  held_stake_sum:
+                    type: integer
+                    format: int64
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/rooms:
+    get:
+      tags: [rooms]
+      summary: List rooms with live phase snapshot
+      description: ABAC `room.read`. Includes open and closed rooms (slot lobby is closed).
+      operationId: adminListRooms
+      responses:
+        "200":
+          description: Rooms
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rooms]
+                properties:
+                  rooms:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, game, status]
+                      properties:
+                        id:
+                          type: string
+                        game:
+                          type: string
+                        status:
+                          type: string
+                        phase:
+                          type: string
+                        round_id:
+                          type: string
+                          format: uuid
+                          nullable: true
+                        seq:
+                          type: integer
+                          format: int64
+                        betting_closes_at:
+                          type: string
+                          format: date-time
+                          nullable: true
+                        pots:
+                          type: object
+                          additionalProperties:
+                            type: integer
+                            format: int64
+                        markets:
+                          type: array
+                          items:
+                            type: string
+                        min_bet:
+                          type: integer
+                          format: int64
+                        max_bet:
+                          type: integer
+                          format: int64
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/rooms/{id}/rounds:
+    get:
+      tags: [rooms]
+      summary: List rounds for a room (all phases)
+      description: ABAC `room.read`. Newest seq first; includes betting/locked/settled/voided.
+      operationId: adminListRoomRounds
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Room id (e.g. taixiu:lobby)
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Rounds
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rounds]
+                properties:
+                  rounds:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Round"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/audit:
+    get:
+      tags: [audit]
+      summary: List admin audit log
+      description: ABAC `audit.read` — ops, finance, and support (standard/full).
+      operationId: adminListAudit
+      parameters:
+        - name: admin_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: action
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: since
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: until
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Audit page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, admin_id, username, action, effect, policy_name, resource, reason, created_at]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        admin_id:
+                          type: string
+                          format: uuid
+                        username:
+                          type: string
+                        action:
+                          type: string
+                        effect:
+                          type: string
+                        policy_name:
+                          type: string
+                        resource:
+                          type: object
+                          additionalProperties: true
+                        reason:
+                          type: string
+                        created_at:
+                          type: string
+                          format: date-time
+                  next_cursor:
+                    type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/Internal"
 
@@ -504,6 +792,165 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RoundDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/rounds/{id}/void:
+    post:
+      tags: [rounds]
+      summary: Void a round
+      description: |
+        ABAC `round.void` (clearance=full only). Refunds held bets via `bet_refund`,
+        marks bets `void`, sets round phase `voided`. Rejects settled/voided rounds.
+      operationId: adminVoidRound
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Voided round and bets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoundDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Round not voidable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/admins/{id}/disable:
+    post:
+      tags: [abac]
+      summary: Disable a staff account
+      description: ABAC `admin.manage`. Login rejects `disabled` accounts.
+      operationId: adminDisableAdmin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Updated principal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPrincipal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/admins/{id}/attrs:
+    post:
+      tags: [abac]
+      summary: Update staff ABAC attrs
+      description: Enums only — department ops|finance|support, clearance standard|full, max_amount ≥ 0.
+      operationId: adminUpdateAdminAttrs
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [department, clearance, max_amount]
+              properties:
+                department:
+                  type: string
+                  enum: [ops, finance, support]
+                clearance:
+                  type: string
+                  enum: [standard, full]
+                max_amount:
+                  type: integer
+                  format: int64
+                  minimum: 0
+      responses:
+        "200":
+          description: Updated principal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPrincipal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /v1/admin/admins/{id}/password:
+    post:
+      tags: [abac]
+      summary: Reset staff password
+      operationId: adminResetAdminPassword
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+      responses:
+        "200":
+          description: Principal (password not returned)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPrincipal"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -788,9 +1235,9 @@ components:
           format: int64
         phase:
           type: string
-          enum: [betting, locked, settled]
+          enum: [betting, locked, settled, voided]
         result:
-          description: Game-specific JSON, set after lock
+          description: Game-specific JSON, set after lock (or voided marker)
           nullable: true
         betting_closes_at:
           type: string

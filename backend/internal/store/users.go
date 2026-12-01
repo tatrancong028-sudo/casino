@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -74,4 +75,66 @@ func (s *Store) SetUserStatus(ctx context.Context, id uuid.UUID, status string) 
 		UPDATE users SET status = $2 WHERE id = $1
 		RETURNING id, telegram_user_id, display_name, status, created_at
 	`, id, status))
+}
+
+type UserWithBalance struct {
+	User
+	Balance int64
+}
+
+type ListUsersParams struct {
+	Query  string
+	Status string
+	Limit  int
+	Cursor *uuid.UUID
+}
+
+func (s *Store) ListUsers(ctx context.Context, p ListUsersParams) ([]UserWithBalance, error) {
+	if p.Limit <= 0 || p.Limit > 100 {
+		p.Limit = 50
+	}
+	q := `
+		SELECT u.id, u.telegram_user_id, u.display_name, u.status, u.created_at, COALESCE(w.balance, 0)
+		FROM users u
+		LEFT JOIN wallets w ON w.user_id = u.id
+		WHERE 1=1`
+	args := []any{}
+	n := 1
+	if p.Query != "" {
+		q += fmt.Sprintf(` AND (
+			u.display_name ILIKE '%%' || $%d || '%%'
+			OR CAST(u.telegram_user_id AS TEXT) LIKE '%%' || $%d || '%%'
+		)`, n, n)
+		args = append(args, p.Query)
+		n++
+	}
+	if p.Status != "" {
+		q += fmt.Sprintf(` AND u.status = $%d`, n)
+		args = append(args, p.Status)
+		n++
+	}
+	if p.Cursor != nil {
+		q += fmt.Sprintf(` AND (u.created_at, u.id) < (
+			SELECT created_at, id FROM users WHERE id = $%d
+		)`, n)
+		args = append(args, *p.Cursor)
+		n++
+	}
+	q += fmt.Sprintf(` ORDER BY u.created_at DESC, u.id DESC LIMIT $%d`, n)
+	args = append(args, p.Limit)
+
+	rows, err := s.Pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []UserWithBalance
+	for rows.Next() {
+		var u UserWithBalance
+		if err := rows.Scan(&u.ID, &u.TelegramUserID, &u.DisplayName, &u.Status, &u.CreatedAt, &u.Balance); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
 }

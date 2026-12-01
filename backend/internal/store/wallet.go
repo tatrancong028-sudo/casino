@@ -16,16 +16,17 @@ type Wallet struct {
 }
 
 type LedgerEntry struct {
-	ID           uuid.UUID `json:"id"`
-	UserID       uuid.UUID `json:"user_id"`
-	Delta        int64     `json:"delta"`
-	BalanceAfter int64     `json:"balance_after"`
-	Type         string    `json:"type"`
-	RefType      string    `json:"ref_type"`
-	RefID        uuid.UUID `json:"ref_id"`
-	RequestID    uuid.UUID `json:"request_id"`
-	Note         string    `json:"note"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID           uuid.UUID  `json:"id"`
+	UserID       uuid.UUID  `json:"user_id"`
+	Delta        int64      `json:"delta"`
+	BalanceAfter int64      `json:"balance_after"`
+	Type         string     `json:"type"`
+	RefType      string     `json:"ref_type"`
+	RefID        uuid.UUID  `json:"ref_id"`
+	RequestID    uuid.UUID  `json:"request_id"`
+	Note         string     `json:"note"`
+	CreatedAt    time.Time  `json:"created_at"`
+	RoundID      *uuid.UUID `json:"round_id,omitempty"`
 }
 
 type ApplyLedgerParams struct {
@@ -151,6 +152,38 @@ func (s *Store) ApplyLedger(ctx context.Context, tx pgx.Tx, p ApplyLedgerParams)
 	return e, dup, err
 }
 
+type WalletStats struct {
+	BalanceSum     int64 `json:"balance_sum"`
+	AdminCreditSum int64 `json:"admin_credit_sum"`
+	AdminDebitSum  int64 `json:"admin_debit_sum"`
+	HeldStakeSum   int64 `json:"held_stake_sum"`
+}
+
+func (s *Store) WalletStats(ctx context.Context) (WalletStats, error) {
+	var st WalletStats
+	err := s.Pool.QueryRow(ctx, `SELECT COALESCE(SUM(balance), 0) FROM wallets`).Scan(&st.BalanceSum)
+	if err != nil {
+		return WalletStats{}, err
+	}
+	err = s.Pool.QueryRow(ctx, `
+		SELECT
+			COALESCE(SUM(CASE WHEN type = 'admin_credit' THEN delta ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN type = 'admin_debit' THEN -delta ELSE 0 END), 0)
+		FROM ledger_entries
+		WHERE type IN ('admin_credit', 'admin_debit')
+	`).Scan(&st.AdminCreditSum, &st.AdminDebitSum)
+	if err != nil {
+		return WalletStats{}, err
+	}
+	err = s.Pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(stake), 0) FROM bets WHERE status = 'held'
+	`).Scan(&st.HeldStakeSum)
+	if err != nil {
+		return WalletStats{}, err
+	}
+	return st, nil
+}
+
 func (s *Store) ListLedger(ctx context.Context, userID uuid.UUID, cursor *uuid.UUID, limit int) ([]LedgerEntry, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
@@ -159,21 +192,25 @@ func (s *Store) ListLedger(ctx context.Context, userID uuid.UUID, cursor *uuid.U
 	var err error
 	if cursor == nil {
 		rows, err = s.Pool.Query(ctx, `
-			SELECT id, user_id, delta, balance_after, type, ref_type, ref_id, request_id, note, created_at
-			FROM ledger_entries
-			WHERE user_id = $1
-			ORDER BY created_at DESC, id DESC
+			SELECT l.id, l.user_id, l.delta, l.balance_after, l.type, l.ref_type, l.ref_id, l.request_id, l.note, l.created_at,
+			       b.round_id
+			FROM ledger_entries l
+			LEFT JOIN bets b ON l.ref_type = 'bet' AND b.id = l.ref_id
+			WHERE l.user_id = $1
+			ORDER BY l.created_at DESC, l.id DESC
 			LIMIT $2
 		`, userID, limit)
 	} else {
 		rows, err = s.Pool.Query(ctx, `
-			SELECT id, user_id, delta, balance_after, type, ref_type, ref_id, request_id, note, created_at
-			FROM ledger_entries
-			WHERE user_id = $1
-			  AND (created_at, id) < (
+			SELECT l.id, l.user_id, l.delta, l.balance_after, l.type, l.ref_type, l.ref_id, l.request_id, l.note, l.created_at,
+			       b.round_id
+			FROM ledger_entries l
+			LEFT JOIN bets b ON l.ref_type = 'bet' AND b.id = l.ref_id
+			WHERE l.user_id = $1
+			  AND (l.created_at, l.id) < (
 			      SELECT created_at, id FROM ledger_entries WHERE id = $2 AND user_id = $1
 			  )
-			ORDER BY created_at DESC, id DESC
+			ORDER BY l.created_at DESC, l.id DESC
 			LIMIT $3
 		`, userID, *cursor, limit)
 	}
@@ -183,8 +220,8 @@ func (s *Store) ListLedger(ctx context.Context, userID uuid.UUID, cursor *uuid.U
 	defer rows.Close()
 	var out []LedgerEntry
 	for rows.Next() {
-		e, err := scanLedger(rows)
-		if err != nil {
+		var e LedgerEntry
+		if err := rows.Scan(&e.ID, &e.UserID, &e.Delta, &e.BalanceAfter, &e.Type, &e.RefType, &e.RefID, &e.RequestID, &e.Note, &e.CreatedAt, &e.RoundID); err != nil {
 			return nil, err
 		}
 		out = append(out, e)

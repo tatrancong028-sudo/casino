@@ -9,7 +9,6 @@ type Props = {
 
 export function MePage({ me, onAuthLost }: Props) {
   const [policies, setPolicies] = useState<Policy[] | null>(null);
-  const [staff, setStaff] = useState<Principal[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -20,12 +19,6 @@ export function MePage({ me, onAuthLost }: Props) {
           const body = await adminJSON<{ policies: Policy[] }>("/v1/admin/policies");
           if (!cancelled) {
             setPolicies(body.policies ?? []);
-          }
-        }
-        if (can(me, Action.AdminManage)) {
-          const body = await adminJSON<{ admins: Principal[] }>("/v1/admin/admins");
-          if (!cancelled) {
-            setStaff(body.admins ?? []);
           }
         }
       } catch (err) {
@@ -70,6 +63,11 @@ export function MePage({ me, onAuthLost }: Props) {
             <code>{me.id}</code>
           </dd>
         </dl>
+        {can(me, Action.AdminManage) && (
+          <p className="muted">
+            Staff create / disable / attrs / password reset live on the <a href="#/staff">Staff</a> page.
+          </p>
+        )}
       </div>
 
       {can(me, Action.AdminRead) && (
@@ -103,40 +101,6 @@ export function MePage({ me, onAuthLost }: Props) {
               </table>
             </div>
           )}
-        </div>
-      )}
-
-      {can(me, Action.AdminManage) && staff && (
-        <div className="card">
-          <h3>Staff</h3>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Username</th>
-                  <th>Name</th>
-                  <th>Dept</th>
-                  <th>Clearance</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {staff.map((a) => (
-                  <tr key={a.id}>
-                    <td>
-                      <code>{a.username}</code>
-                    </td>
-                    <td>{a.display_name}</td>
-                    <td>{String(a.attrs.department ?? "")}</td>
-                    <td>{String(a.attrs.clearance ?? "")}</td>
-                    <td>
-                      <span className={`badge ${a.status}`}>{a.status}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </div>
       )}
 
