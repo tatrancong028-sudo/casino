@@ -42,7 +42,7 @@ export function HomePage({ me, onAuthLost, onOpenRoom }: Props) {
           return;
         }
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "failed to load home");
+          setError(err instanceof Error ? err.message : "không tải được Giám sát");
         }
       } finally {
         if (!cancelled) {
@@ -62,7 +62,7 @@ export function HomePage({ me, onAuthLost, onOpenRoom }: Props) {
     return (
       <section className="card">
         <h2>Giám sát</h2>
-        <p className="err">ABAC: no permit for room.read or stats.read</p>
+        <p className="err">ABAC: không có quyền room.read hoặc stats.read</p>
       </section>
     );
   }
@@ -70,45 +70,45 @@ export function HomePage({ me, onAuthLost, onOpenRoom }: Props) {
   return (
     <section>
       <h2>Giám sát</h2>
-      <p className="muted">Live lobbies{busy ? " · refreshing…" : ""}</p>
+      <p className="muted">Phòng đang chạy{busy ? " · đang làm mới…" : ""}</p>
 
       {canStats && (
         <div className="card">
           <h3>Float chip</h3>
           {stats ? (
             <dl className="facts">
-              <dt>SUM wallets</dt>
+              <dt>Tổng ví</dt>
               <dd className="balance">{formatDong(stats.balance_sum)}</dd>
               <dt>admin_credit</dt>
               <dd className="pos">{formatDong(stats.admin_credit_sum)}</dd>
               <dt>admin_debit</dt>
               <dd className="neg">{formatDong(stats.admin_debit_sum)}</dd>
-              <dt>held stake</dt>
+              <dt>Cược đang giữ</dt>
               <dd>{formatDong(stats.held_stake_sum)}</dd>
             </dl>
           ) : (
-            <p className="muted">Loading stats…</p>
+            <p className="muted">Đang tải thống kê…</p>
           )}
         </div>
       )}
 
       {canRooms && (
         <div className="card">
-          <h3>Lobbies</h3>
+          <h3>Sảnh</h3>
           {rooms.length === 0 ? (
-            <p className="muted">No rooms.</p>
+            <p className="muted">Không có phòng.</p>
           ) : (
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>Room</th>
+                    <th>Phòng</th>
                     <th>Game</th>
-                    <th>Status</th>
+                    <th>Trạng thái</th>
                     <th>Phase</th>
                     <th>Seq</th>
-                    <th>Closes</th>
-                    <th>Pots</th>
+                    <th>Đóng cược</th>
+                    <th>Pot</th>
                     <th />
                   </tr>
                 </thead>
@@ -136,7 +136,7 @@ export function HomePage({ me, onAuthLost, onOpenRoom }: Props) {
                       </td>
                       <td>
                         <button type="button" className="secondary" onClick={() => onOpenRoom(r.id)}>
-                          Rounds
+                          Ván
                         </button>
                       </td>
                     </tr>

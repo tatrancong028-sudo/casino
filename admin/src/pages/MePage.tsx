@@ -27,7 +27,7 @@ export function MePage({ me, onAuthLost }: Props) {
           return;
         }
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "failed to load account");
+          setError(err instanceof Error ? err.message : "không tải được tài khoản");
         }
       }
     }
@@ -39,16 +39,16 @@ export function MePage({ me, onAuthLost }: Props) {
 
   return (
     <section>
-      <h2>Account</h2>
+      <h2>Tài khoản</h2>
       <div className="card">
         <dl className="facts">
-          <dt>Username</dt>
+          <dt>Tên đăng nhập</dt>
           <dd>
             <code>{me.username}</code>
           </dd>
-          <dt>Display name</dt>
+          <dt>Tên hiển thị</dt>
           <dd>{me.display_name || "—"}</dd>
-          <dt>Status</dt>
+          <dt>Trạng thái</dt>
           <dd>
             <span className={`badge ${me.status}`}>{me.status}</span>
           </dd>
@@ -65,22 +65,24 @@ export function MePage({ me, onAuthLost }: Props) {
         </dl>
         {can(me, Action.AdminManage) && (
           <p className="muted">
-            Staff create / disable / attrs / password reset live on the <a href="#/staff">Staff</a> page.
+            Tạo / vô hiệu hóa / attrs / đặt lại mật khẩu nhân sự nằm ở trang <a href="#/staff">Nhân sự</a>.
           </p>
         )}
       </div>
 
       {can(me, Action.AdminRead) && (
         <div className="card">
-          <h3>ABAC policies</h3>
-          <p className="muted">Deny-overrides. Server reloads attrs on every request; this list is what the API currently evaluates.</p>
-          {policies && policies.length === 0 && <p className="muted">No policies.</p>}
+          <h3>Chính sách ABAC</h3>
+          <p className="muted">
+            Deny-overrides. Server tải lại attrs mỗi request; danh sách này là những gì API đang đánh giá.
+          </p>
+          {policies && policies.length === 0 && <p className="muted">Không có chính sách.</p>}
           {policies && policies.length > 0 && (
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>Name</th>
+                    <th>Tên</th>
                     <th>Action</th>
                     <th>Effect</th>
                   </tr>

@@ -15,31 +15,31 @@ const LOBBIES = ["taixiu:lobby", "baccarat:lobby", "xocdia:lobby"];
 
 function payoutNote(game: string, bet: Bet): string {
   if (bet.status === "void" || bet.status === "refunded") {
-    return "stake returned (void/push)";
+    return "hoàn stake (void/push)";
   }
   if (bet.status === "lost" || bet.payout === 0) {
-    return "loss — payout 0";
+    return "thua — payout 0";
   }
   if (bet.status !== "won") {
     return "—";
   }
   const g = game.toLowerCase();
   if (g === "taixiu" || g === "xocdia") {
-    return "win includes stake; house rake 2% on winnings (rake_bps=200)";
+    return "thắng gồm stake; nhà cái rake 2% trên phần thắng (rake_bps=200)";
   }
   if (g === "baccarat") {
     if (bet.market === "banker") {
-      return "banker win 1:1 minus 5% commission (floor); rake_bps=0";
+      return "banker thắng 1:1 trừ hoa hồng 5% (làm tròn xuống); rake_bps=0";
     }
     if (bet.market === "tie") {
-      return "tie market 8:1; player/banker push on tie";
+      return "cửa hòa 8:1; player/banker push khi hòa";
     }
-    return "player win 1:1; rake_bps=0";
+    return "player thắng 1:1; rake_bps=0";
   }
   if (g === "slot") {
     return "slot RTP 94%; rake 0";
   }
-  return "payout includes stake when won";
+  return "payout gồm stake khi thắng";
 }
 
 export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOpenUser }: Props) {
@@ -93,7 +93,7 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
     setError(null);
     setMessage(null);
     if (!looksLikeUUID(id)) {
-      setError("round id must be a UUID");
+      setError("id ván phải là UUID");
       return;
     }
     setBusy(true);
@@ -102,7 +102,7 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
     } catch (err) {
       setRound(null);
       setBets([]);
-      setError(err instanceof Error ? err.message : "lookup failed");
+      setError(err instanceof Error ? err.message : "tra cứu thất bại");
     } finally {
       setBusy(false);
     }
@@ -115,7 +115,7 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
       await catchAuth(() => loadRoomRounds(roomId));
     } catch (err) {
       setRounds([]);
-      setError(err instanceof Error ? err.message : "list failed");
+      setError(err instanceof Error ? err.message : "tải danh sách thất bại");
     } finally {
       setBusy(false);
     }
@@ -137,7 +137,7 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
         await catchAuth(() => openRound(initialRoundId));
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "lookup failed");
+          setError(err instanceof Error ? err.message : "tra cứu thất bại");
         }
       } finally {
         if (!cancelled) {
@@ -165,7 +165,7 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
       setError(denyReason(me, Action.RoundVoid));
       return;
     }
-    if (!window.confirm(`Void round ${round.id} (seq ${round.seq})? Held bets will be refunded.`)) {
+    if (!window.confirm(`Hủy ván ${round.id} (seq ${round.seq})? Cược đang giữ sẽ được hoàn.`)) {
       return;
     }
     setBusy(true);
@@ -182,10 +182,10 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
       }
       setRound(body.round);
       setBets(body.bets ?? []);
-      setMessage("Round voided; held stakes refunded.");
+      setMessage("Đã hủy ván; hoàn stake đang giữ.");
       await catchAuth(() => loadRoomRounds(roomId));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "void failed");
+      setError(err instanceof Error ? err.message : "hủy ván thất bại");
     } finally {
       setBusy(false);
     }
@@ -194,8 +194,8 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
   if (!can(me, Action.RoundRead)) {
     return (
       <section className="card">
-        <h2>Rounds</h2>
-        <p className="err">ABAC: no permit for round.read</p>
+        <h2>Ván</h2>
+        <p className="err">ABAC: không có quyền round.read</p>
       </section>
     );
   }
@@ -204,13 +204,13 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
 
   return (
     <section>
-      <h2>Rounds</h2>
+      <h2>Ván</h2>
 
       {can(me, Action.RoomRead) && (
         <div className="card">
-          <h3>By room</h3>
+          <h3>Theo phòng</h3>
           <label>
-            Room
+            Phòng
             <select value={roomId} onChange={(e) => setRoomId(e.target.value)}>
               {LOBBIES.map((id) => (
                 <option key={id} value={id}>
@@ -223,10 +223,10 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
             </select>
           </label>
           <button type="button" className="secondary" disabled={busy} onClick={() => void loadList()}>
-            Refresh list
+            Làm mới danh sách
           </button>
           {rounds.length === 0 ? (
-            <p className="muted">No rounds yet.</p>
+            <p className="muted">Chưa có ván.</p>
           ) : (
             <div className="table-wrap">
               <table>
@@ -234,8 +234,8 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
                   <tr>
                     <th>Seq</th>
                     <th>Phase</th>
-                    <th>Created</th>
-                    <th>Closes</th>
+                    <th>Tạo lúc</th>
+                    <th>Đóng cược</th>
                     <th />
                   </tr>
                 </thead>
@@ -260,14 +260,14 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
                               try {
                                 await catchAuth(() => openRound(r.id));
                               } catch (err) {
-                                setError(err instanceof Error ? err.message : "lookup failed");
+                                setError(err instanceof Error ? err.message : "tra cứu thất bại");
                               } finally {
                                 setBusy(false);
                               }
                             })();
                           }}
                         >
-                          Open
+                          Mở
                         </button>
                       </td>
                     </tr>
@@ -281,11 +281,11 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
 
       <form onSubmit={lookup} className="card">
         <label>
-          Round UUID
+          UUID ván
           <input value={roundId} onChange={(e) => setRoundId(e.target.value)} placeholder="uuid" autoComplete="off" />
         </label>
         <button type="submit" disabled={busy || !roundId.trim()}>
-          Lookup
+          Tra cứu
         </button>
       </form>
 
@@ -303,16 +303,16 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
                 title={!canVoid ? denyReason(me, Action.RoundVoid) : ""}
                 onClick={() => void voidRound()}
               >
-                Void round
+                Hủy ván
               </button>
             )}
           </div>
           <dl className="facts">
-            <dt>Round id</dt>
+            <dt>Id ván</dt>
             <dd>
               <code>{round.id}</code>
             </dd>
-            <dt>Room</dt>
+            <dt>Phòng</dt>
             <dd>
               <code>{round.room_id}</code>
             </dd>
@@ -320,39 +320,39 @@ export function RoundsPage({ me, onAuthLost, initialRoundId, initialRoomId, onOp
             <dd>
               <span className="badge">{round.phase}</span>
             </dd>
-            <dt>Betting closes</dt>
+            <dt>Đóng cược</dt>
             <dd>{formatWhen(round.betting_closes_at)}</dd>
-            <dt>Created</dt>
+            <dt>Tạo lúc</dt>
             <dd>{formatWhen(round.created_at)}</dd>
-            <dt>Settled</dt>
+            <dt>Kết toán</dt>
             <dd>{formatWhen(round.settled_at ?? undefined)}</dd>
           </dl>
-          <h4>Result</h4>
+          <h4>Kết quả</h4>
           <pre className="json">{prettyJSON(round.result)}</pre>
           <p className="muted">
-            Payout notes: TX / xóc đĩa rake 2% on winnings. Baccarat rake 0; banker win takes 5% commission
-            (floor); tie pushes player/banker. Slot RTP 94%, rake 0. Payout column includes stake when won.
+            Ghi chú payout: TX / xóc đĩa rake 2% trên phần thắng. Baccarat rake 0; banker thắng trừ hoa hồng 5%
+            (làm tròn xuống); hòa thì push player/banker. Slot RTP 94%, rake 0. Cột payout gồm stake khi thắng.
           </p>
         </div>
       )}
 
       {round && (
         <div className="card">
-          <h3>Bets ({bets.length})</h3>
+          <h3>Cược ({bets.length})</h3>
           {bets.length === 0 ? (
-            <p className="muted">No bets on this round.</p>
+            <p className="muted">Không có cược trên ván này.</p>
           ) : (
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>When</th>
+                    <th>Thời điểm</th>
                     <th>User</th>
-                    <th>Market</th>
+                    <th>Cửa</th>
                     <th>Stake</th>
-                    <th>Status</th>
+                    <th>Trạng thái</th>
                     <th>Payout</th>
-                    <th>Note</th>
+                    <th>Ghi chú</th>
                   </tr>
                 </thead>
                 <tbody>

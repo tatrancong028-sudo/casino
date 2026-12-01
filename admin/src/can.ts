@@ -91,11 +91,11 @@ export function denyReason(me: Principal | null, action: ActionName, resource: {
   if (action === Action.WalletCredit || action === Action.WalletDebit) {
     const amount = resource.amount;
     if (amount != null && (!Number.isFinite(amount) || amount <= 0)) {
-      return "amount must be a positive integer";
+      return "số tiền phải là số nguyên dương";
     }
     if (amount != null && amount > maxAmount(me)) {
-      return `ABAC: amount exceeds max_amount (${maxAmount(me)})`;
+      return `ABAC: số tiền vượt max_amount (${maxAmount(me)})`;
     }
   }
-  return "ABAC: no permit for this action";
+  return "ABAC: không có quyền cho thao tác này";
 }

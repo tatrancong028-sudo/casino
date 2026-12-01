@@ -48,7 +48,7 @@ export function StaffPage({ me, onAuthLost }: Props) {
           return;
         }
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "failed to load staff");
+          setError(err instanceof Error ? err.message : "không tải được nhân sự");
         }
       }
     })();
@@ -73,7 +73,7 @@ export function StaffPage({ me, onAuthLost }: Props) {
     e.preventDefault();
     const max_amount = Number(maxAmt);
     if (!Number.isInteger(max_amount) || max_amount < 0) {
-      setError("max_amount must be an integer ≥ 0");
+      setError("max_amount phải là số nguyên ≥ 0");
       return;
     }
     setBusy(true);
@@ -96,17 +96,17 @@ export function StaffPage({ me, onAuthLost }: Props) {
       setUsername("");
       setPassword("");
       setDisplayName("");
-      setMessage("Staff created.");
+      setMessage("Đã tạo nhân sự.");
       await catchAuth(() => load());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "create failed");
+      setError(err instanceof Error ? err.message : "tạo thất bại");
     } finally {
       setBusy(false);
     }
   }
 
   async function onDisable(id: string) {
-    if (!window.confirm("Disable this staff account? They will not be able to sign in.")) {
+    if (!window.confirm("Vô hiệu hóa tài khoản nhân sự này? Họ sẽ không đăng nhập được.")) {
       return;
     }
     setBusy(true);
@@ -118,10 +118,10 @@ export function StaffPage({ me, onAuthLost }: Props) {
           body: "{}",
         }),
       );
-      setMessage("Staff disabled.");
+      setMessage("Đã vô hiệu hóa nhân sự.");
       await catchAuth(() => load());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "disable failed");
+      setError(err instanceof Error ? err.message : "vô hiệu hóa thất bại");
     } finally {
       setBusy(false);
     }
@@ -134,7 +134,7 @@ export function StaffPage({ me, onAuthLost }: Props) {
     }
     const max_amount = Number(editMax);
     if (!Number.isInteger(max_amount) || max_amount < 0) {
-      setError("max_amount must be an integer ≥ 0");
+      setError("max_amount phải là số nguyên ≥ 0");
       return;
     }
     setBusy(true);
@@ -151,10 +151,10 @@ export function StaffPage({ me, onAuthLost }: Props) {
         }),
       );
       setEditId(null);
-      setMessage("Attrs updated.");
+      setMessage("Đã cập nhật attrs.");
       await catchAuth(() => load());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "attrs update failed");
+      setError(err instanceof Error ? err.message : "cập nhật attrs thất bại");
     } finally {
       setBusy(false);
     }
@@ -176,9 +176,9 @@ export function StaffPage({ me, onAuthLost }: Props) {
       );
       setResetId(null);
       setResetPassword("");
-      setMessage("Password reset.");
+      setMessage("Đã đặt lại mật khẩu.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "password reset failed");
+      setError(err instanceof Error ? err.message : "đặt lại mật khẩu thất bại");
     } finally {
       setBusy(false);
     }
@@ -187,25 +187,25 @@ export function StaffPage({ me, onAuthLost }: Props) {
   if (!can(me, Action.AdminManage)) {
     return (
       <section className="card">
-        <h2>Staff</h2>
-        <p className="err">ABAC: no permit for admin.manage</p>
+        <h2>Nhân sự</h2>
+        <p className="err">ABAC: không có quyền admin.manage</p>
       </section>
     );
   }
 
   return (
     <section>
-      <h2>Staff</h2>
+      <h2>Nhân sự</h2>
 
       <form onSubmit={onCreate} className="card">
-        <h3>Create staff</h3>
-        <p className="muted">Enums only: department, clearance, max_amount (đồng).</p>
+        <h3>Tạo nhân sự</h3>
+        <p className="muted">Chỉ enum: department, clearance, max_amount (đồng).</p>
         <label>
-          Username
+          Tên đăng nhập
           <input value={username} onChange={(e) => setUsername(e.target.value)} required autoComplete="off" />
         </label>
         <label>
-          Password
+          Mật khẩu
           <input
             type="password"
             value={password}
@@ -216,7 +216,7 @@ export function StaffPage({ me, onAuthLost }: Props) {
           />
         </label>
         <label>
-          Display name
+          Tên hiển thị
           <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
         </label>
         <label>
@@ -244,22 +244,22 @@ export function StaffPage({ me, onAuthLost }: Props) {
           <input value={maxAmt} onChange={(e) => setMaxAmt(e.target.value)} inputMode="numeric" required />
         </label>
         <button type="submit" disabled={busy || !username.trim() || password.length < 8}>
-          Create
+          Tạo
         </button>
       </form>
 
       <div className="card">
-        <h3>Directory</h3>
+        <h3>Danh bạ</h3>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Username</th>
-                <th>Name</th>
+                <th>Tên đăng nhập</th>
+                <th>Tên</th>
                 <th>Dept</th>
                 <th>Clearance</th>
                 <th>Max</th>
-                <th>Status</th>
+                <th>Trạng thái</th>
                 <th />
               </tr>
             </thead>
@@ -284,7 +284,7 @@ export function StaffPage({ me, onAuthLost }: Props) {
                         disabled={busy || a.status === "disabled" || a.id === me.id}
                         onClick={() => onDisable(a.id)}
                       >
-                        Disable
+                        Vô hiệu hóa
                       </button>
                       <button
                         type="button"
@@ -300,7 +300,7 @@ export function StaffPage({ me, onAuthLost }: Props) {
                           setResetId(null);
                         }}
                       >
-                        Edit attrs
+                        Sửa attrs
                       </button>
                       <button
                         type="button"
@@ -312,7 +312,7 @@ export function StaffPage({ me, onAuthLost }: Props) {
                           setEditId(null);
                         }}
                       >
-                        Reset password
+                        Đặt lại mật khẩu
                       </button>
                     </div>
                   </td>
@@ -325,9 +325,9 @@ export function StaffPage({ me, onAuthLost }: Props) {
 
       {editId && (
         <form onSubmit={onSaveAttrs} className="card">
-          <h3>Edit attrs</h3>
+          <h3>Sửa attrs</h3>
           <p className="muted">
-            Staff id <code>{editId}</code>
+            Id nhân sự <code>{editId}</code>
           </p>
           <label>
             Department
@@ -358,10 +358,10 @@ export function StaffPage({ me, onAuthLost }: Props) {
           </label>
           <div className="row">
             <button type="submit" disabled={busy}>
-              Save
+              Lưu
             </button>
             <button type="button" className="secondary" onClick={() => setEditId(null)}>
-              Cancel
+              Hủy
             </button>
           </div>
         </form>
@@ -369,12 +369,12 @@ export function StaffPage({ me, onAuthLost }: Props) {
 
       {resetId && (
         <form onSubmit={onResetPassword} className="card">
-          <h3>Reset password</h3>
+          <h3>Đặt lại mật khẩu</h3>
           <p className="muted">
-            Staff id <code>{resetId}</code>
+            Id nhân sự <code>{resetId}</code>
           </p>
           <label>
-            New password
+            Mật khẩu mới
             <input
               type="password"
               value={resetPassword}
@@ -386,10 +386,10 @@ export function StaffPage({ me, onAuthLost }: Props) {
           </label>
           <div className="row">
             <button type="submit" disabled={busy || resetPassword.length < 8}>
-              Reset
+              Đặt lại
             </button>
             <button type="button" className="secondary" onClick={() => setResetId(null)}>
-              Cancel
+              Hủy
             </button>
           </div>
         </form>

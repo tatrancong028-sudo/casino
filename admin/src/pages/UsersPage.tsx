@@ -75,7 +75,7 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
       await catchAuth(() => loadLedger(found.id));
     } catch (err) {
       setLedger([]);
-      setError(err instanceof Error ? err.message : "ledger failed");
+      setError(err instanceof Error ? err.message : "không tải được sổ cái");
     }
   }
 
@@ -138,7 +138,7 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
       setPlayer(null);
       setResults([]);
       setLedger([]);
-      setError(err instanceof Error ? err.message : "lookup failed");
+      setError(err instanceof Error ? err.message : "tra cứu thất bại");
     } finally {
       setBusy(false);
     }
@@ -158,7 +158,7 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "lookup failed");
+          setError(err instanceof Error ? err.message : "tra cứu thất bại");
         }
       } finally {
         if (!cancelled) {
@@ -189,22 +189,23 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
       return;
     }
     if (!Number.isInteger(amountN) || amountN <= 0) {
-      setError("amount must be a positive integer (đồng)");
+      setError("số tiền phải là số nguyên dương (đồng)");
       return;
     }
     if (!note.trim()) {
-      setError("note is required for credit/debit");
+      setError("bắt buộc nhập ghi chú khi cộng/trừ");
       return;
     }
     const requestId = crypto.randomUUID();
+    const kindLabel = kind === "credit" ? "CỘNG" : "TRỪ";
     const ok = window.confirm(
       [
-        `${kind.toUpperCase()}`,
-        `Player: ${player.display_name || player.id}`,
-        `Balance before: ${formatDong(player.balance)}`,
-        `Amount: ${formatDong(amountN)}`,
-        `Note: ${note.trim()}`,
-        `Ceiling: ${formatDong(maxAmount(me))}`,
+        kindLabel,
+        `Người chơi: ${player.display_name || player.id}`,
+        `Số dư trước: ${formatDong(player.balance)}`,
+        `Số tiền: ${formatDong(amountN)}`,
+        `Ghi chú: ${note.trim()}`,
+        `Trần: ${formatDong(maxAmount(me))}`,
         `request_id: ${requestId}`,
       ].join("\n"),
     );
@@ -230,12 +231,14 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
       }
       const rid = body.ledger?.request_id || requestId;
       setLastRequestId(rid);
-      const dup = body.duplicate ? " (duplicate request_id)" : "";
-      setMessage(`${kind} ok${dup}. balance_after=${formatDong(body.ledger?.balance_after)}`);
+      const dup = body.duplicate ? " (trùng request_id)" : "";
+      setMessage(
+        `${kind === "credit" ? "Cộng" : "Trừ"} thành công${dup}. balance_after=${formatDong(body.ledger?.balance_after)}`,
+      );
       await refreshPlayer(player.id);
       await catchAuth(() => loadLedger(player.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : `${kind} failed`);
+      setError(err instanceof Error ? err.message : `${kind === "credit" ? "cộng" : "trừ"} thất bại`);
     } finally {
       setBusy(false);
     }
@@ -263,9 +266,9 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
         return;
       }
       setPlayer(found);
-      setMessage(`User ${found.status}.`);
+      setMessage(`Người chơi ${found.status}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : `${kind} failed`);
+      setError(err instanceof Error ? err.message : `${kind === "lock" ? "khóa" : "mở khóa"} thất bại`);
     } finally {
       setBusy(false);
     }
@@ -276,8 +279,8 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
       return;
     }
     void navigator.clipboard.writeText(lastRequestId).then(
-      () => setMessage(`Copied request_id ${lastRequestId}`),
-      () => setError("clipboard copy failed"),
+      () => setMessage(`Đã copy request_id ${lastRequestId}`),
+      () => setError("không copy được clipboard"),
     );
   }
 
@@ -296,49 +299,49 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
   if (!canRead) {
     return (
       <section className="card">
-        <h2>Players</h2>
-        <p className="err">ABAC: no permit for user.read</p>
+        <h2>Người chơi</h2>
+        <p className="err">ABAC: không có quyền user.read</p>
       </section>
     );
   }
 
   return (
     <section>
-      <h2>Players</h2>
+      <h2>Người chơi</h2>
       <form onSubmit={lookup} className="card">
         <label>
-          Search display name / Telegram / UUID
+          Tìm tên hiển thị / Telegram / UUID
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="name contains, telegram id, or uuid"
+            placeholder="tên chứa, telegram id, hoặc uuid"
             autoComplete="off"
           />
         </label>
         <label>
-          Status filter (list)
+          Lọc trạng thái (danh sách)
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">Any</option>
+            <option value="">Tất cả</option>
             <option value="active">active</option>
             <option value="locked">locked</option>
           </select>
         </label>
         <button type="submit" disabled={busy}>
-          Search / Lookup
+          Tìm / Tra cứu
         </button>
       </form>
 
       {results.length > 0 && (
         <div className="card">
-          <h3>Results</h3>
+          <h3>Kết quả</h3>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Name</th>
+                  <th>Tên</th>
                   <th>Telegram</th>
-                  <th>Status</th>
-                  <th>Balance</th>
+                  <th>Trạng thái</th>
+                  <th>Số dư</th>
                   <th />
                 </tr>
               </thead>
@@ -360,7 +363,7 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
                           void openPlayer(u);
                         }}
                       >
-                        Open
+                        Mở
                       </button>
                     </td>
                   </tr>
@@ -379,14 +382,14 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
                   try {
                     await catchAuth(() => searchList(listCursor));
                   } catch (err) {
-                    setError(err instanceof Error ? err.message : "list failed");
+                    setError(err instanceof Error ? err.message : "tải danh sách thất bại");
                   } finally {
                     setBusy(false);
                   }
                 })();
               }}
             >
-              Load more
+              Tải thêm
             </button>
           )}
         </div>
@@ -397,7 +400,7 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
           <div className="card">
             <div className="split">
               <div>
-                <h3>{player.display_name || "Player"}</h3>
+                <h3>{player.display_name || "Người chơi"}</h3>
                 <p className="muted">
                   <code>{player.id}</code>
                 </p>
@@ -407,9 +410,9 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
             <dl className="facts">
               <dt>Telegram</dt>
               <dd>{player.telegram_user_id}</dd>
-              <dt>Balance</dt>
+              <dt>Số dư</dt>
               <dd className="balance">{formatDong(player.balance)}</dd>
-              <dt>Created</dt>
+              <dt>Tạo lúc</dt>
               <dd>{formatWhen(player.created_at)}</dd>
             </dl>
             {(canLock || canUnlock) && (
@@ -421,7 +424,7 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
                   title={!canLock ? denyReason(me, Action.UserLock) : ""}
                   onClick={() => setStatus("lock")}
                 >
-                  Lock
+                  Khóa
                 </button>
                 <button
                   type="button"
@@ -430,7 +433,7 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
                   title={!canUnlock ? denyReason(me, Action.UserUnlock) : ""}
                   onClick={() => setStatus("unlock")}
                 >
-                  Unlock
+                  Mở khóa
                 </button>
               </div>
             )}
@@ -438,17 +441,17 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
 
           {showWallet ? (
             <div className="card">
-              <h3>Credit / debit</h3>
+              <h3>Cộng / Trừ</h3>
               <p className="muted">
-                Balance before: <strong className="balance">{formatDong(player.balance)}</strong>. Ceiling{" "}
-                {formatDong(maxAmount(me))}. Note required. Each request uses a new <code>request_id</code>.
+                Số dư trước: <strong className="balance">{formatDong(player.balance)}</strong>. Trần{" "}
+                {formatDong(maxAmount(me))}. Bắt buộc ghi chú. Mỗi lần gửi dùng <code>request_id</code> mới.
               </p>
               <label>
-                Amount (đồng)
+                Số tiền (đồng)
                 <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" />
               </label>
               <label>
-                Note (required)
+                Ghi chú (bắt buộc)
                 <input value={note} onChange={(e) => setNote(e.target.value)} required />
               </label>
               <div className="row">
@@ -458,7 +461,7 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
                   title={!canCredit ? denyReason(me, Action.WalletCredit, { amount: amountN }) : ""}
                   onClick={() => money("credit")}
                 >
-                  Credit
+                  Cộng
                 </button>
                 <button
                   type="button"
@@ -467,7 +470,7 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
                   title={!canDebit ? denyReason(me, Action.WalletDebit, { amount: amountN }) : ""}
                   onClick={() => money("debit")}
                 >
-                  Debit
+                  Trừ
                 </button>
                 {lastRequestId && (
                   <button type="button" className="secondary" onClick={copyRequestId}>
@@ -477,21 +480,21 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
               </div>
               {lastRequestId && (
                 <p className="muted">
-                  Last request_id: <code>{lastRequestId}</code>
+                  request_id gần nhất: <code>{lastRequestId}</code>
                 </p>
               )}
             </div>
           ) : (
-            <p className="muted">Wallet credit/debit hidden — ABAC does not permit wallet.credit or wallet.debit.</p>
+            <p className="muted">Ẩn cộng/trừ ví — ABAC không cho phép wallet.credit hoặc wallet.debit.</p>
           )}
 
           {canLedger ? (
             <div className="card">
-              <h3>Ledger</h3>
+              <h3>Sổ cái</h3>
               <label>
-                Client filter
+                Lọc trên client
                 <select value={ledgerFilter} onChange={(e) => setLedgerFilter(e.target.value)}>
-                  <option value="">All loaded</option>
+                  <option value="">Tất cả đã tải</option>
                   <option value="admin">admin_*</option>
                   <option value="bet">bet_*</option>
                   <option value="admin_credit">admin_credit</option>
@@ -499,18 +502,18 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
                 </select>
               </label>
               {filteredLedger.length === 0 ? (
-                <p className="muted">No ledger rows.</p>
+                <p className="muted">Không có dòng sổ cái.</p>
               ) : (
                 <div className="table-wrap">
                   <table>
                     <thead>
                       <tr>
-                        <th>When</th>
-                        <th>Type</th>
+                        <th>Thời điểm</th>
+                        <th>Loại</th>
                         <th>Delta</th>
-                        <th>Balance after</th>
+                        <th>Số dư sau</th>
                         <th>Ref / request</th>
-                        <th>Note</th>
+                        <th>Ghi chú</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -525,7 +528,7 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
                           <td>
                             {row.type.startsWith("bet_") && row.round_id ? (
                               <button type="button" className="linkish" onClick={() => onOpenRound(row.round_id!)}>
-                                round {row.round_id.slice(0, 8)}…
+                                ván {row.round_id.slice(0, 8)}…
                               </button>
                             ) : row.type.startsWith("admin_") ? (
                               <code title={row.request_id}>{row.request_id?.slice(0, 8)}…</code>
@@ -550,17 +553,17 @@ export function UsersPage({ me, onAuthLost, initialUserId, onOpenRound }: Props)
                       try {
                         await catchAuth(() => loadLedger(player.id, nextCursor));
                       } catch (err) {
-                        setError(err instanceof Error ? err.message : "ledger failed");
+                        setError(err instanceof Error ? err.message : "không tải được sổ cái");
                       }
                     })();
                   }}
                 >
-                  Load more
+                  Tải thêm
                 </button>
               )}
             </div>
           ) : (
-            <p className="muted">Ledger hidden — ABAC does not permit ledger.read.</p>
+            <p className="muted">Ẩn sổ cái — ABAC không cho phép ledger.read.</p>
           )}
         </>
       )}
