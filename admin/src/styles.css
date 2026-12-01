@@ -46,7 +46,7 @@ body {
   background: #2a2824;
 }
 main {
-  max-width: 56rem;
+  max-width: 72rem;
   margin: 0 auto;
   padding: 1.5rem 1.25rem 4rem;
 }
@@ -75,7 +75,8 @@ a {
   padding: 1rem;
   margin: 1rem 0;
 }
-input {
+input,
+select {
   display: block;
   width: 100%;
   margin-top: 0.35rem;
@@ -84,6 +85,20 @@ input {
   color: inherit;
   border: 1px solid #3a3732;
   padding: 0.5rem 0.6rem;
+}
+button.linkish {
+  background: transparent;
+  color: #d4b483;
+  border: 0;
+  padding: 0;
+  font-weight: 500;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.json.tight {
+  padding: 0.35rem;
+  max-width: 14rem;
+  white-space: pre-wrap;
 }
 button {
   background: #d4b483;

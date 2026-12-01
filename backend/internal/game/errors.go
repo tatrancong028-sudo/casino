@@ -45,6 +45,7 @@ var (
 	ErrDuplicate         = Reject("duplicate", "duplicate client_bet_id")
 	ErrUnknownMarket     = Reject("unknown_market", "unknown market")
 	ErrNotJoined         = Reject("not_joined", "join a room before betting")
+	ErrRoundNotVoidable  = Reject("round_not_voidable", "round cannot be voided")
 )
 
 func fmtReject(code, msg string, args ...any) error {

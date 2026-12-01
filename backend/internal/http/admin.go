@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -82,24 +83,60 @@ func (s *Server) adminGetUser(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) adminFindUser(w http.ResponseWriter, r *http.Request) {
 	raw := r.URL.Query().Get("telegram_user_id")
-	if raw == "" {
-		writeError(w, http.StatusBadRequest, "invalid_query", "telegram_user_id required")
+	if raw != "" {
+		tgID, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_query", "invalid telegram_user_id")
+			return
+		}
+		if !s.authorize(w, r, abac.ActionUserRead, abac.Resource{"telegram_user_id": tgID}) {
+			return
+		}
+		user, err := s.Store.GetUserByTelegram(r.Context(), tgID)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		s.writeAdminUser(w, r, user.ID)
 		return
 	}
-	tgID, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_query", "invalid telegram_user_id")
+
+	if !s.authorize(w, r, abac.ActionUserRead, nil) {
 		return
 	}
-	if !s.authorize(w, r, abac.ActionUserRead, abac.Resource{"telegram_user_id": tgID}) {
-		return
+	p := store.ListUsersParams{
+		Query:  strings.TrimSpace(r.URL.Query().Get("q")),
+		Status: strings.TrimSpace(r.URL.Query().Get("status")),
 	}
-	user, err := s.Store.GetUserByTelegram(r.Context(), tgID)
+	if lim, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil {
+		p.Limit = lim
+	}
+	if raw := r.URL.Query().Get("cursor"); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_query", "invalid cursor")
+			return
+		}
+		p.Cursor = &id
+	}
+	items, err := s.Store.ListUsers(r.Context(), p)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
-	s.writeAdminUser(w, r, user.ID)
+	limit := p.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	out := make([]map[string]any, 0, len(items))
+	for _, u := range items {
+		out = append(out, publicUser(u.User, u.Balance))
+	}
+	next := ""
+	if len(items) >= limit {
+		next = items[len(items)-1].ID.String()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"users": out, "next_cursor": next})
 }
 
 func (s *Server) writeAdminUser(w http.ResponseWriter, r *http.Request, id uuid.UUID) {

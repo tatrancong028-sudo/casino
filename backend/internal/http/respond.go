@@ -39,7 +39,7 @@ func writeErr(w http.ResponseWriter, err error) {
 		switch ce.Code {
 		case "insufficient_funds":
 			status = http.StatusConflict
-		case "user_locked", "phase_locked":
+		case "user_locked", "phase_locked", "round_not_voidable":
 			status = http.StatusConflict
 		case "duplicate":
 			status = http.StatusOK

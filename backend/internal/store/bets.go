@@ -101,6 +101,20 @@ func (s *Store) UpdateBetSettle(ctx context.Context, tx pgx.Tx, id uuid.UUID, st
 	return err
 }
 
+func (s *Store) UpdateBetVoid(ctx context.Context, tx pgx.Tx, id uuid.UUID, payout int64) error {
+	tag, err := tx.Exec(ctx, `
+		UPDATE bets SET status = 'void', payout = $2
+		WHERE id = $1 AND status = 'held'
+	`, id, payout)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) MarketPots(ctx context.Context, roundID uuid.UUID) (map[string]int64, error) {
 	rows, err := s.Pool.Query(ctx, `
 		SELECT market, COALESCE(SUM(stake), 0)

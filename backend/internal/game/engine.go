@@ -380,8 +380,80 @@ func (e *Engine) lockAndSettle(ctx context.Context, rn *runner, roundID uuid.UUI
 	return e.settleRound(ctx, rn, locked, broadcast)
 }
 
+// VoidRound refunds held bets (bet_refund) and marks the round voided.
+// Only betting/locked rounds can be voided; settled rounds are rejected.
+func (e *Engine) VoidRound(ctx context.Context, roundID uuid.UUID) (store.Round, []store.Bet, error) {
+	round, err := e.Store.GetRound(ctx, roundID)
+	if err != nil {
+		return store.Round{}, nil, err
+	}
+	if round.Phase != "betting" && round.Phase != "locked" {
+		return store.Round{}, nil, ErrRoundNotVoidable
+	}
+	result := json.RawMessage(`{"voided":true}`)
+	var outBets []store.Bet
+	var voided store.Round
+	balances := map[uuid.UUID]int64{}
+	err = e.Store.WithTx(ctx, func(tx pgx.Tx) error {
+		cur, err := e.Store.GetRoundTx(ctx, tx, roundID, true)
+		if err != nil {
+			return err
+		}
+		if cur.Phase != "betting" && cur.Phase != "locked" {
+			return ErrRoundNotVoidable
+		}
+		bets, err := e.Store.ListBetsForRound(ctx, tx, roundID)
+		if err != nil {
+			return err
+		}
+		outBets = make([]store.Bet, 0, len(bets))
+		for _, b := range bets {
+			if b.Status != "held" {
+				outBets = append(outBets, b)
+				continue
+			}
+			entry, _, err := e.Wallet.Refund(ctx, tx, b.UserID, b.ID, store.LedgerRequestID("bet_refund", b.ID), b.Stake)
+			if err != nil {
+				return err
+			}
+			if err := e.Store.UpdateBetVoid(ctx, tx, b.ID, b.Stake); err != nil {
+				return err
+			}
+			b.Status = "void"
+			b.Payout = b.Stake
+			outBets = append(outBets, b)
+			balances[b.UserID] = entry.BalanceAfter
+		}
+		voided, err = e.Store.MarkRoundVoided(ctx, tx, roundID, result)
+		return err
+	})
+	if err != nil {
+		return store.Round{}, nil, err
+	}
+
+	if rn := e.getRunner(round.RoomID); rn != nil {
+		rn.mu.Lock()
+		if rn.round != nil && rn.round.ID == roundID {
+			rn.round = &voided
+			rn.pots = map[string]int64{}
+		}
+		rn.mu.Unlock()
+	}
+	if e.Notify != nil {
+		e.Notify.Broadcast(voided.RoomID, "round_voided", map[string]any{
+			"room_id":  voided.RoomID,
+			"round_id": voided.ID,
+			"seq":      voided.Seq,
+		})
+		for uid, bal := range balances {
+			e.Notify.Send(uid, "balance", map[string]any{"balance": bal})
+		}
+	}
+	return voided, outBets, nil
+}
+
 func (e *Engine) settleRound(ctx context.Context, rn *runner, round store.Round, broadcast bool) error {
-	if round.Phase == "settled" {
+	if round.Phase == "settled" || round.Phase == "voided" {
 		return nil
 	}
 	bets, err := e.Store.ListBetsForRound(ctx, nil, round.ID)

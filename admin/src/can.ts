@@ -8,6 +8,10 @@ export const Action = {
   UserUnlock: "user.unlock",
   LedgerRead: "ledger.read",
   RoundRead: "round.read",
+  RoundVoid: "round.void",
+  RoomRead: "room.read",
+  AuditRead: "audit.read",
+  StatsRead: "stats.read",
   AdminRead: "admin.read",
   AdminManage: "admin.manage",
 } as const;
@@ -57,10 +61,16 @@ export function can(me: Principal | null, action: ActionName, resource: { amount
     case Action.UserRead:
     case Action.LedgerRead:
     case Action.RoundRead:
+    case Action.RoomRead:
+    case Action.AuditRead:
       return allDepts;
+    case Action.StatsRead:
+      return finance;
     case Action.UserLock:
     case Action.UserUnlock:
       return support;
+    case Action.RoundVoid:
+      return false;
     case Action.AdminRead:
       return true;
     case Action.AdminManage:
